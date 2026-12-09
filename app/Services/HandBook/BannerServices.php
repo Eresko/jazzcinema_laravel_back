@@ -54,7 +54,7 @@ class BannerServices
     }
     
     public function getBanners() {
-         $banners = $this->bannerRepository->getAll()->where('start','<',Carbon::now())->where('end','>',Carbon::now());
+         $banners = $this->bannerRepository->getAll()->where('start','<',Carbon::now())->where('end','>',Carbon::now())->sortBy('sort');
          return $banners->map(function ($banner) {
             $img = $this->imgService->get($banner->id,'banner');
             if (empty($img)) {
@@ -82,5 +82,21 @@ class BannerServices
             $banner->img = $this->imgService->update($banner->id,'banner',$imgFile);
         }
         return false;
+    }
+
+    public function updateSortBannerById(int $id,int $sort):bool {
+        $banner = $this->bannerRepository->getById($id);
+        if (empty($banner)) {
+            return false;
+        }
+        return $banner->update(['sort'=> $sort]);
+    }
+
+    public function deleteById(int $id):bool {
+        $banner = $this->bannerRepository->getById($id);
+        if (empty($banner)) {
+            return false;
+        }
+        return $banner->delete();
     }
 }

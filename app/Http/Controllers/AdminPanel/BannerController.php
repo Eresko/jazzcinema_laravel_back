@@ -5,6 +5,7 @@ namespace App\Http\Controllers\AdminPanel;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\LoginManagerRequest;
 use Illuminate\Http\Response;
+use App\Http\Requests\AdminPanel\UpdateSortBannerByIdRequest;
 use Firebase\JWT\JWT;
 use App\Services\HandBook\BannerServices;
 use Illuminate\Http\Request;
@@ -66,6 +67,66 @@ class BannerController extends Controller
     {
         return response()->json(
             app(BannerServices::class)->get((int)$id),
+            200
+        );
+
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/api/admin-panel/banner/update-sort/{id}",
+     *     tags={"Админ панель"},
+     *     summary="Обновление сортировки баннера по id",
+     *     @OA\Parameter(
+     *       name="query",
+     *       in="query",
+     *       @OA\Schema(
+     *               type="integer"
+     *           )
+     *      ),
+     *     @OA\Response(
+     *         response="200",
+     *         description="",
+     *         @OA\MediaType(
+     *              mediaType="application/json"
+     *         )
+     *     )
+     * )
+     */
+    public function updateSortBannerById(UpdateSortBannerByIdRequest $request, $id)
+    {
+        return response()->json(
+            app(BannerServices::class)->updateSortBannerById((int)$id, $request->sort),
+            200
+        );
+
+    }
+
+    /**
+     * @OA\Delete(
+     *     path="/api/admin-panel/banner/{id}",
+     *     tags={"Админ панель"},
+     *     summary="Удаление баннера по id",
+     *     @OA\Parameter(
+     *       name="query",
+     *       in="query",
+     *       @OA\Schema(
+     *               type="integer"
+     *           )
+     *      ),
+     *     @OA\Response(
+     *         response="200",
+     *         description="",
+     *         @OA\MediaType(
+     *              mediaType="application/json"
+     *         )
+     *     )
+     * )
+     */
+    public function delete(Request $request, $id)
+    {
+        return response()->json(
+            app(BannerServices::class)->deleteById((int)$id),
             200
         );
 

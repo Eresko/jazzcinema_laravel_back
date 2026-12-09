@@ -7,12 +7,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 
 /**
  * Модель "Баннеры"
  *
  * @property int         $id             Идентификатор
+ * @property int         $sort           Поле для сортировки
  * @property string      $name           Название баннера
  * @property Carbon|null $start          Дата старта отображения банера
  * @property Carbon|null $end            Дата окончания отображения банера
@@ -22,7 +24,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Banner extends Model
 {
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, Notifiable,SoftDeletes;
 
     protected $table = 'banners';
     /**
@@ -33,6 +35,7 @@ class Banner extends Model
     protected $fillable = [
         'name',
         'start',
+        'sort',
         'end',
     ];
 

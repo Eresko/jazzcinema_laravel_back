@@ -11,7 +11,8 @@ class FilmCopyByScheduleDto
         public int    $filmCopyId,
         public int    $id,
         public string $genre,
-        public $schedule_time
+        public $schedule_time,
+        public ?string $start_date = null,
     ) {
 
     }

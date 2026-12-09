@@ -64,20 +64,22 @@ class BookingRepository
         }
         $sales = FilmCopy::query()
             ->Join('schedules', 'film_copies.external_film_copy_id', '=', 'schedules.external_film_copy_id')
-            ->leftJoin('sales', function ($join) use($userId){
+            ->join('sales', function ($join) use($userId){
                 $join->on('sales.external_performance_id', '=', 'schedules.external_performance_id');
-                $join->where('sales.user_id',$userId);
+                $join->where('sales.user_id',$userId)->whereNotNull('sales.user_id');
             })
             ->select([
                 'film_copies.name AS name',
                 'sales.structure_element_id AS structure_element_id',
                 'sales.date AS date',
                 'sales.id AS sales_id',
+                'sales.user_id AS user_id',
                 'sales.id AS id',
                 'sales.external_performance_id AS external_performance_id',
                 'sales.reservation_number AS reservation_number',
                 'schedules.price AS price',
                 'schedules.start_time AS time',
+                'sales.reservation_id AS reservation_id',
                 'schedules.start_date AS show_date',
                 'sales.seats AS seats',
                 'sales.qr AS qr',
@@ -87,15 +89,16 @@ class BookingRepository
 
         $booking =  FilmCopy::query()
             ->Join('schedules', 'film_copies.external_film_copy_id', '=', 'schedules.external_film_copy_id')
-            ->leftJoin('bookings', function($join) use($userId){
+            ->join('bookings', function($join) use($userId){
                 $join->on('bookings.external_performance_id', '=', 'schedules.external_performance_id');
-                $join->where('bookings.user_id',$userId);
+                $join->where('bookings.user_id',$userId)->whereNotNull('bookings.user_id');
             })
             ->select([
                 'film_copies.name AS name',
                 'bookings.structure_element_id AS structure_element_id',
                 'bookings.date AS date',
                 'bookings.id AS id',
+                'bookings.user_id AS user_id',
                 'bookings.id AS bpooking_id',
                 'bookings.external_performance_id AS external_performance_id',
                 'bookings.reservation_number AS reservation_number',
@@ -198,6 +201,7 @@ class BookingRepository
             ->Join('schedules', 'film_copies.external_film_copy_id', '=', 'schedules.external_film_copy_id')
             ->Join('bookings', 'bookings.external_performance_id', '=', 'schedules.external_performance_id')
             ->where('bookings.reservation_id',$reservationId)
+            ->Join('halls', 'halls.structure_id', '=', 'bookings.structure_element_id')
             ->select([
                 'film_copies.name AS name',
                 'bookings.structure_element_id AS structure_element_id',
@@ -210,6 +214,7 @@ class BookingRepository
                 'schedules.start_time AS time',
                 'schedules.start_date AS show_date',
                 'bookings.seats AS seats',
+                'halls.name AS name_hall'
             ])->orderBy('bookings.date','DESC')
             ->first();
     }

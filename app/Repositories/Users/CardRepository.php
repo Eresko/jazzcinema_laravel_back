@@ -24,7 +24,7 @@ class CardRepository
                 'secret_code' => $dto->secretCode,
                 'pin_code' => $dto->pinCode,
                 'is_valid' => $dto->isValid,
-                'issue_date' => $dto->issueDate,
+                'issue_date' => Carbon::parse($dto->issueDate)->format('Y-m-d H:i:s'),
             ],
         );
     }
@@ -33,7 +33,7 @@ class CardRepository
      * @param int $userId
      * @return Card
      */
-    public function getByUserId(int $userId):Card {
+    public function getByUserId(int $userId):Card | null {
         return Card::query()->where('user_id',$userId)->first();
     }
 

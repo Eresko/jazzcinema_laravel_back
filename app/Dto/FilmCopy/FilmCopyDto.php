@@ -24,6 +24,9 @@ class FilmCopyDto
         public string | null $directors,
         public int | null  $buildYear,
         public int  $duration,
+        public bool  $isFilmosofiya = false,
+        public bool  $isPushkin = false,
+        public bool  $isSellable = false,
     ) {
 
     }
@@ -48,6 +51,9 @@ class FilmCopyDto
             'directors' => $this->directors,
             'build_year' => $this->buildYear,
             'duration' => $this->duration,
+            'is_filmosofiya' => $this->isFilmosofiya,
+            'is_pushkin' => $this->isPushkin,
+            'is_sellable' => $this->isSellable,
         ];
     }
 

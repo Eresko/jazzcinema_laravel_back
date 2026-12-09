@@ -2,35 +2,48 @@
 
 namespace App\Services\Auth;
 
-
-use Carbon\Carbon;
-use App\Models\CampaignStreamerParticipation;
-use App\Models\StreamerAccount;
-use App\Models\TwitchSnapshot;
-use App\Repositories\Campaign\GetCampaign;
-use App\Services\BrandAnalyticsDto;
-use App\Services\ImpressionsGamesService;
-use App\Services\ImpressionsPlatformService;
-use App\DTO\Brand\CampaignsDto;
-use App\Repositories\Campaign\VisitRepository;
-use App\Repositories\Campaign\CampaignSnapshotsRepositories;
-use Firebase\JWT\JWT;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class CallService
 {
-    public function run(string $phone):string| array
+    public function run(string $phone): string|array
     {
-        $url = config('services.telephone_ip.url').'authcalls/'.config('services.telephone_ip.token').'/get_code/'.$phone.'/';
-        $curl = curl_init();
-        curl_setopt($curl, CURLOPT_URL, $url);
-        curl_setopt($curl, CURLOPT_RETURNTRANSFER,true);
-        $out = curl_exec($curl);
-        curl_close($curl);
-        $out = json_decode($out);
-        file_put_contents(storage_path().'/A_CODE_3.log', print_r($out, true ), FILE_APPEND | LOCK_EX); // вывод информации
-        if (!empty($out->data->code)) {
-            return $out->data->code;
+        $baseUrl = rtrim((string) config('services.telephone_ip.url'), '/');
+        $token = config('services.telephone_ip.token');
+        $url = "{$baseUrl}/authcalls/{$token}/get_code/{$phone}/";
+
+        try {
+            $response = Http::timeout(10)->get($url);
+            $data = $response->json();
+
+            if ($response->successful() && !empty($data['data']['code'])) {
+                Log::channel('calls')->info('Auth call code sent', [
+                    'phone' => $phone,
+                    'status' => $response->status(),
+                ]);
+
+                return (string) $data['data']['code'];
+            }
+
+            $error = $data['error'] ?? 'Unknown response from telephony service';
+
+            Log::channel('calls')->warning('Auth call failed', [
+                'phone' => $phone,
+                'status' => $response->status(),
+                'error' => $error,
+                'raw_body' => $response->body(),
+            ]);
+
+            return ['error' => $error];
+        } catch (Throwable $e) {
+            Log::channel('calls')->error('Auth call request exception', [
+                'phone' => $phone,
+                'message' => $e->getMessage(),
+            ]);
+
+            return ['error' => 'Telephony service unavailable'];
         }
-        return ['error' => $out->error];
     }
 }

@@ -93,4 +93,53 @@ class ScheduleController extends Controller
 
     }
 
+
+    /**
+     * @OA\Put(
+     *     path="/api/admin-panel/schedule/{id}/{status}",
+     *     tags={"Админ панель"},
+     *     summary="Обновление статуса публичной продажи сеанса",
+     *     description="Позволяет включить или выключить возможность покупки билетов без авторизации",
+     *
+     *     @OA\Parameter(
+     *         name="id",
+     *         in="path",
+     *         required=true,
+     *         description="Внешний ID сеанса (Performance ID)",
+     *         @OA\Schema(type="integer")
+     *     ),
+     *
+     *     @OA\Parameter(
+     *         name="status",
+     *         in="path",
+     *         required=true,
+     *         description="Новый статус (true или false)",
+     *         @OA\Schema(
+     *             type="string",
+     *             enum={"true", "false"}
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response="200",
+     *         description="Статус успешно обновлен",
+     *         @OA\JsonContent(
+     *             @OA\Property(property="success", type="boolean", example=true),
+     *             @OA\Property(property="message", type="string", example="Статус изменен")
+     *         )
+     *     ),
+     *
+     *     @OA\Response(
+     *         response="404",
+     *         description="Сеанс с таким ID не найден"
+     *     )
+     * )
+     */
+
+    public function updateIsPublicSellable(int $id,string $status) {
+        return response()->json(
+            app(ScheduleServices::class)->updateIsPublicSellable($id,$status),
+            200
+        );
+    }
 }

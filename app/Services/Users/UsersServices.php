@@ -105,6 +105,7 @@ class UsersServices
     public function login(string $login,string $password):array | bool
     {
         $user = $this->userRepository->getByLoginAndPassword($login,$password);
+        file_put_contents(storage_path().'/A_PASS.log', print_r([$login,$password], true ), FILE_APPEND | LOCK_EX); // вывод информации
         if (empty($user)) {
             return false;
         }
@@ -181,7 +182,6 @@ class UsersServices
      */
     protected function checkExportUser(FormatPhoneDto $phone):GuestExportDto | bool {
         $user = $this->userTicketSoftService->getAddress($phone->toArray());
-        file_put_contents(storage_path().'/A_CODE_31.log', print_r($user, true ), FILE_APPEND | LOCK_EX); // вывод информации
         if ($user) {
             $address = $this->userTicketSoftService->getUserFromCustomer($user->id);
             $card = $this->userTicketSoftService->getCard($address->id);

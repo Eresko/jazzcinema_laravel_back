@@ -14,8 +14,11 @@ class ScheduleDto
         public string $dateTime,
         public string $zal,
         public $timestamp,
+        public bool $isPublicSellable = false,
         public string $name = "",
-        public int | null $id = null
+        public int | null $id = null,
+        public bool $isSellable = false
+
     ) {
 
     }

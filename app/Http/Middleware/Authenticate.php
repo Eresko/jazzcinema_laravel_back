@@ -39,7 +39,6 @@ class Authenticate
      */
     public function handle($request, Closure $next, ...$guards)
     {
-        file_put_contents(storage_path().'/A_GUA_4.log', print_r($this->authenticate($guards), true ), FILE_APPEND | LOCK_EX); // вывод информации
 
         return $next($request);
     }

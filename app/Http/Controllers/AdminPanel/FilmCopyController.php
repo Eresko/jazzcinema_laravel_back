@@ -59,7 +59,6 @@ class FilmCopyController extends Controller
             ),
             200
         );
-
     }
 
     /**
@@ -68,8 +67,9 @@ class FilmCopyController extends Controller
      *     tags={"Админ панель"},
      *     summary="Получение баннера по id",
      *     @OA\Parameter(
-     *       name="query",
-     *       in="query",
+     *       name="id",
+     *       in="path",
+     *       required=true,
      *       @OA\Schema(
      *               type="integer"
      *           )
@@ -89,69 +89,79 @@ class FilmCopyController extends Controller
             app(FilmCopyServices::class)->get((int)$id),
             200
         );
-
     }
-
 
     /**
      * @OA\Post(
      *     path="/api/admin-panel/update-film-copy/{id}",
-     *      security={{"bearerAuth":{}}},
+     *     security={{"bearerAuth":{}}},
      *     summary="Обновление фильмокопии",
      *     tags={"Админ панель"},
-     *     summary="Store",
+     *     @OA\Parameter(
+     *         name="id",
+     *         in="path",
+     *         required=true,
+     *         description="ID фильмокопии",
+     *         @OA\Schema(type="integer")
+     *     ),
      *     @OA\RequestBody(
-     *          @OA\JsonContent(
-     *                 type="object",
-     *                 required={"name","file","dateStart","dateStop"},
-     *                 @OA\Property(
-     *                     property="name",
-     *                     description="Имя",
-     *                     type="string",
-     *                 ),
-     *                 @OA\Property(
+     *          @OA\MediaType(
+     *              mediaType="multipart/form-data",
+     *              @OA\Schema(
+     *                  type="object",
+     *                  required={"name","file","dateStart","dateStop"},
+     *                  @OA\Property(
+     *                      property="name",
+     *                      description="Имя",
+     *                      type="string"
+     *                  ),
+     *                  @OA\Property(
      *                      property="file",
-     *                      description="file",
-     *                      type="file",
+     *                      description="Файл",
+     *                      type="string",
+     *                      format="binary"
      *                  ),
      *                  @OA\Property(
-     *                       property="dateStart",
-     *                       description="file",
-     *                       type="string",
+     *                      property="dateStart",
+     *                      description="Дата начала",
+     *                      type="string"
      *                  ),
      *                  @OA\Property(
-     *                        property="dateStop",
-     *                        description="file",
-     *                        type="string",
-     *                  ),
+     *                      property="dateStop",
+     *                      description="Дата окончания",
+     *                      type="string"
+     *                  )
+     *              )
      *          )
      *     ),
      *     @OA\Response(
      *         response="200",
-     *         description="",
+     *         description="Успешное обновление",
      *         @OA\MediaType(
      *              mediaType="application/json"
      *         )
      *     )
      * )
-     *
      */
     public function update(FilmCopyUpdateRequest $request, $id)
     {
-
-        return app(FilmCopyServices::class)->update(
+        $result = app(FilmCopyServices::class)->update(
             (int)$id,
             $request->toDto(),
             empty($request->file('banner')) ? null : $request->file('banner'),
             empty($request->file('video')) ? null : $request->file('video'),
         );
-
+        return response()->json(
+            $result,
+            200
+        );
     }
+
     /**
      * @OA\Get(
      *     path="/api/admin-panel/get-movies",
      *     tags={"Админ панель"},
-     *     summary="Получение списка баннеров",
+     *     summary="Получение списка фильмов",
      *     @OA\Parameter(
      *       name="page",
      *       in="query",
@@ -176,50 +186,44 @@ class FilmCopyController extends Controller
             ),
             200
         );
-
     }
 
     /**
      * @OA\Post(
-     *     path="/api/admin-panel/update-film-copy",
-     *      security={{"bearerAuth":{}}},
-     *     summary="Обновление фильмокопии",
+     *     path="/api/admin-panel/update-movies",
+     *     security={{"bearerAuth":{}}},
+     *     summary="Обновление фильма",
      *     tags={"Админ панель"},
-     *     summary="Store",
      *     @OA\RequestBody(
      *          @OA\JsonContent(
-     *                 type="object",
-     *                 required={"name","id","name"},
-     *                 @OA\Property(
-     *                     property="id",
-     *                     description="id фильмокопии",
-     *                     type="string",
-     *                 ),
-     *                 @OA\Property(
-     *                      property="name",
-     *                      description="Название файла",
-     *                      type="file",
-     *                  ),
+     *              type="object",
+     *              required={"id","name"},
+     *              @OA\Property(
+     *                  property="id",
+     *                  description="ID фильма",
+     *                  type="integer"
+     *              ),
+     *              @OA\Property(
+     *                  property="name",
+     *                  description="Название файла",
+     *                  type="string"
+     *              )
      *          )
      *     ),
      *     @OA\Response(
      *         response="200",
-     *         description="",
+     *         description="Успешное обновление",
      *         @OA\MediaType(
      *              mediaType="application/json"
      *         )
      *     )
      * )
-     *
      */
     public function updateMovies(MovieUpdateRequest $request)
     {
-
         return app(FilmCopyServices::class)->updateMovie(
             (int)$request->id,
             $request->name,
         );
-
     }
-
 }

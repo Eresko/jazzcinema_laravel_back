@@ -63,7 +63,11 @@ Route::group([
 ], function (): void {
     Route::post('reservation-not-select', [FilmCopyNameSpace\BookingController::class, 'reservationNotSelect']);
     Route::post('payment-registration', [FilmCopyNameSpace\BookingController::class, 'paymentRegistration']);
+    Route::post('published-payment-registration', [FilmCopyNameSpace\BookingController::class, 'publishedPaymentRegistration']);
+    Route::post('payment-registration-bonus', [FilmCopyNameSpace\BookingController::class, 'paymentRegistrationBonus']);
     Route::get('check-ticket/{id}', [FilmCopyNameSpace\BookingController::class, 'checkTicket']);
+    Route::get('check-pay/{id}', [FilmCopyNameSpace\BookingController::class, 'checkPay']);
+    Route::get('check-pay-extended/{id}', [FilmCopyNameSpace\BookingController::class, 'checkPayExtended']);
     Route::post('repay/{id}', [FilmCopyNameSpace\BookingController::class, 'repay']);
 });
 
@@ -108,7 +112,9 @@ Route::group([
     Route::get('halls', [AdminPanelController\HallController::class, 'get']);
     Route::post('halls/{id}', [AdminPanelController\HallController::class, 'update']);
     Route::post('create-banner', [AdminPanelController\BannerController::class, 'create']);
+    Route::post('banner/update-sort/{id}', [AdminPanelController\BannerController::class, 'updateSortBannerById']);
     Route::get('banner/{id}', [AdminPanelController\BannerController::class, 'getBanner']);
+    Route::delete('banner/{id}', [AdminPanelController\BannerController::class, 'delete']);
     Route::post('update-banner/{id}', [AdminPanelController\BannerController::class, 'update']);
     Route::get('get-film-copies', [AdminPanelController\FilmCopyController::class, 'get']);
     Route::get('get-film-copy/{id}', [AdminPanelController\FilmCopyController::class, 'getFilmCopy']);
@@ -120,6 +126,7 @@ Route::group([
     Route::delete('notification/{id}', [AdminPanelController\NotificationController::class, 'delete']);
     Route::get('schedule', [AdminPanelController\ScheduleController::class, 'get']);
     Route::delete('schedule/{id}', [AdminPanelController\ScheduleController::class, 'delete']);
+    Route::put('schedule/{id}/{status}', [AdminPanelController\ScheduleController::class, 'updateIsPublicSellable']);
     Route::get('staff', [AdminPanelController\StaffController::class, 'get']);
     Route::get('staff/{id}', [AdminPanelController\StaffController::class, 'getStaff']);
     Route::post('staff/{id}', [AdminPanelController\StaffController::class, 'updateStaff']);
@@ -135,6 +142,7 @@ Route::group(['prefix' => 'film-copy'], function (): void {
     Route::get('ps', [FilmCopyNameSpace\FilmCopyController::class, 'getFilmCopyPs']);
     Route::get('retro', [FilmCopyNameSpace\FilmCopyController::class, 'getFilmCopyRetro']);
     Route::get('not-only-jazz', [FilmCopyNameSpace\FilmCopyController::class, 'getFilmCopyNotOnlyJazz']);
+    Route::get('filmsofiya', [FilmCopyNameSpace\FilmCopyController::class, 'getFilmCopyFilmsofiya']);
     Route::get('movie-schedule', [FilmCopyNameSpace\ScheduleController::class, 'getScheduleByGroupDate']);
     Route::get('movie-schedule/{performance}', [FilmCopyNameSpace\ScheduleController::class, 'getScheduleByPerformance']);
     Route::get('specific/{id}', [FilmCopyNameSpace\FilmCopyController::class, 'getFilmCopy']);

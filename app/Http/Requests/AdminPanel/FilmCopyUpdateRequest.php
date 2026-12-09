@@ -30,6 +30,9 @@ class FilmCopyUpdateRequest extends BaseRequest
             'directors' => 'sometimes|string',
             'build_year' => 'sometimes|integer',
             'duration' => 'sometimes|integer',
+            'is_filmosofiya' => 'sometimes|boolean',
+            'is_pushkin' => 'sometimes|boolean',
+            'is_sellable' => 'sometimes|boolean',
         ];
     }
 
@@ -54,6 +57,9 @@ class FilmCopyUpdateRequest extends BaseRequest
             empty($this->input('directors')) ? "" : $this->input('directors'),
             empty($this->input('build_year')) ? null : (int)$this->input('build_year'),
             empty($this->input('duration')) ? 0 : (int)$this->input('duration'),
+            !empty($this->input('is_filmosofiya')) && (bool)$this->input('is_filmosofiya') == 1,
+            !empty($this->input('is_pushkin')) && (bool)$this->input('is_pushkin') == 1,
+            !empty($this->input('is_sellable')) && (bool)$this->input('is_sellable') == 1,
         );
 
 

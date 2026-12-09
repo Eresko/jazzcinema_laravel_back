@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string      $banners                        Баннеры
  * @property Carbon|null $created_at                     Дата создания
  * @property Carbon|null $updated_at                     Дата обновления
+ * @property boolean     $is_pushkin                     Признак возможности оплаты пушкинской карты
  */
 
 
@@ -55,6 +56,10 @@ class FilmCopy extends Model
         'rating_ex',
         'memorandum',
         'build_year',
+        'is_filmosofiya',
+        'is_pushkin',
+        'pro_culture_id',
+        'is_sellable',
     ];
 
 

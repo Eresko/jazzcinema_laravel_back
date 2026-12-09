@@ -21,6 +21,10 @@ class FilmCopyRepository
     public function create(array $item)
     {
 
+        if (empty($item['age']['display'])) {
+            $item['age']['display'] = '6+';
+        }
+        file_put_contents(storage_path().'/A_FILM.log', print_r([$item], true ), FILE_APPEND | LOCK_EX); // вывод информации
         FilmCopy::updateOrCreate(
             [
                 'external_film_copy_id'  => $item['filmcopyId'],
@@ -70,7 +74,7 @@ class FilmCopyRepository
         if ($search) {
             return FilmCopy::query()->whereIn('external_film_copy_id', $ids)->where('name', 'like', '%'.$search.'%')->get();
         }
-        return FilmCopy::query()->whereIn('external_film_copy_id', $ids)->get();
+        return FilmCopy::query()->whereIn('external_film_copy_id', $ids)->orderBy('start_date')->get();
     }
 
 
@@ -78,7 +82,7 @@ class FilmCopyRepository
      * @param int $id
      * @return FilmCopy
      */
-    public function getByFilmCopyExternalId(int $id): FilmCopy
+    public function getByFilmCopyExternalId(int $id): ?FilmCopy
     {
         return FilmCopy::query()->where('external_film_copy_id', $id)->first();
     }

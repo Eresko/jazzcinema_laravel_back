@@ -79,7 +79,7 @@ class SaleController extends Controller
 
     /**
      * @OA\Get(
-     *     path="/api/admin-panel/booking/{id}",
+     *     path="/api/admin-panel/sale/{id}",
      *     tags={"Админ панель"},
      *     summary="Получение бронирование по id",
      *     @OA\Response(

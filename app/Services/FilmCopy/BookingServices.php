@@ -2,24 +2,35 @@
 
 namespace App\Services\FilmCopy;
 
+use App\Dto\User\CardUserTicketSoftDto;
 use App\Models\FilmCopy;
 use Carbon\Carbon;
+use App\Jobs\NotificationSailJob;
 use App\Dto\FilmCopy\ReservationDto;
+use App\Dto\FilmCopy\SalesResponseDto;
+use App\Dto\Hall\SeatDto;
 use Illuminate\Support\Collection;
 use App\Repositories\Films\BookingRepository;
 use App\Repositories\Users\CardRepository;
 use App\Services\Export\BookingReservationService;
 use App\Dto\FilmCopy\ResultReservationDto;
+use App\Dto\FilmCopy\CheckPayDto;
 use App\Repositories\Films\SaleRepository;
 use App\Services\Paginator\PaginatorService;
 use App\Repositories\Halls\HallRepository;
 use App\Dto\User\ReservationHistoryDto;
 use App\Models\User;
 use App\Repositories\Films\ScheduleRepository;
+use App\Repositories\Films\FilmCopyRepository;
 use App\Enums\Booking\RepaymentStatus;
+use App\Repositories\Transaction\TransactionRepository;
+use  App\Services\Export\UserTicketSoftService;
 use App\Enums\Booking\PaidStatus;
 use App\Dto\FilmCopy\SalesDto;
+use App\Services\Notification\NotificationTelegramService;
 use Illuminate\Support\Facades\Http;
+use App\Services\Acquiring\AcquiringService;
+use App\Repositories\Users\UserRepository;
 class BookingServices
 {
     public function __construct(
@@ -30,6 +41,13 @@ class BookingServices
         protected ScheduleRepository        $scheduleRepository,
         protected SaleRepository            $saleRepository,
         protected HallRepository            $hallRepository,
+        protected AcquiringService          $acquiringService,
+        protected TransactionRepository     $transactionRepository,
+        protected UserTicketSoftService     $userTicketSoftService,
+        protected NotificationTelegramService $notificationTelegramService,
+        protected FilmCopyRepository          $filmCopyRepository,
+         protected ReservationService          $reservationService,
+         protected UserRepository          $userRepository
     ) {
     }
 
@@ -42,11 +60,41 @@ class BookingServices
     {
         $user = \Auth::user();
         $card = $this->cardRepository->getByUserId($user->id);
+        /**
+         * Если карты нет то делаем щзапрос в тикетсофт и создаем
+         * 
+         */
+        if (!$card) {
+            $cards = $this->userTicketSoftService->getCard($user->external_id);
+            foreach ($cards as $card) {
+                $this->cardRepository->createOrUpdate($card,$user->id);
+            }
+            $card = $this->cardRepository->getByUserId($user->id);
+        }
         $dto->userId = $user->id;
         $dto->externalId = $user->external_id;
         $dto->number = $card->number;
         $dto->name = $user->name;
-        return $this->reservation($dto);
+        $performance = $this->scheduleRepository->getByExternalId($dto->idPerformance);
+        $filmCopy = $this->filmCopyRepository->getByFilmCopyExternalId($performance->external_film_copy_id);
+        $result = $this->reservationService->reservation($dto);
+
+        if ($result) {
+            $message = "🎟️ СОВЕРШЕНО БРОНИРОВАНИЕ НА САЙТЕ\n\n" .
+                "🏢 Зал: " . $performance->hall . "\n" .
+                "🎬 Фильм: " . $filmCopy->name . "\n" .
+                "🔢 Номер брони: " . $result->reservationNumber . "\n" .
+                "👤 Гость: " . $dto->name . "\n" .
+                "⏰ Дата и время сеанса: " . Carbon::parse(
+                    $performance->start_date . " " . $performance->start_time
+                )->format('d.m.Y H:i');
+            $this->notificationTelegramService->sendMessage($message);
+        }
+
+
+
+
+        return $result;
     }
 
     public function paidNotReservation(ReservationDto $dto)
@@ -61,8 +109,8 @@ class BookingServices
     {
 
         $bookings = $this->bookingRepository->getReservationByUserId($user->id, $search);
+        $bookings = $bookings->values();
         $bookings = $this->paginatorService->toPagination($bookings, $page);
-       // file_put_contents(storage_path().'/A_BOOK.log', print_r($bookings->data->toArray(), true ), FILE_APPEND | LOCK_EX); // вывод информации
         $structureIds = $bookings->data->pluck('structure_element_id')->unique();
         $performance = $this->scheduleRepository->getByExternalPerformanceIds($bookings->data->pluck('external_performance_id'));
         $halls = $this->hallRepository->getByStructureElementIds($structureIds);
@@ -96,7 +144,7 @@ class BookingServices
                 Carbon::parse($performance[$performanceKey]->start_date.' '.$performance[$performanceKey]->start_time)->format('d.m.Y H:i'),
                 $booking->payment_status,
                 $booking->repayment_status,
-                empty($booking->qr) ? null : config('services.app_url').'/img/qr/'.$booking->qr,
+                $booking->payment_status ? config('services.url_qr').'/'.$booking->reservation_id :null
             );
         });
 
@@ -193,10 +241,10 @@ class BookingServices
 
     /**
      * @param ReservationDto $dto
-     * @return bool|array
+     * @return SalesResponseDto
      */
 
-    public function paymentNotSelect(ReservationDto $dto):bool | array
+    public function paymentNotSelect(ReservationDto $dto,bool $isDev = false):SalesResponseDto | bool
     {
         $user = \Auth::user();
         $card = $this->cardRepository->getByUserId($user->id);
@@ -207,7 +255,7 @@ class BookingServices
         /**
          * Делаем обычное бронирование
          */
-        $reservationDto = $this->reservation($dto);
+        $reservationDto = $this->reservationService->reservation($dto);
         if (!$reservationDto) {
             return false;
         }
@@ -216,18 +264,163 @@ class BookingServices
          */
         $performance = $this->scheduleRepository->getByExternalId($reservationDto->performanceId);
         $reservationPaymentDto = $this->bookingReservationService->reservationPayed($reservationDto->reservationId,$performance->price * count($reservationDto->seats));
+        $receipt = [];
+        foreach ($dto->selectIds as $selectId) {
+            $receipt['Items'][] = [
+                'Name' => 'Кино-билет',
+                'Price' => $performance->price * 100,
+                'Quantity' => 1,
+                'Amount' => $performance->price * 100,
+                "Tax" => 'none',
+                "PaymentObject" => "another"
+            ];
+        }
+        $receipt['Email'] = $user->email;
+        $receipt['Phone'] = $user->phone;
+        $receipt['Taxation'] = 'usn_income_outcome';
+        $receipt['Recurrent'] = 'Кино-билет';
 
 
-        /**
-         * Здесь должны сделать ссыль на оплату
-         */
-        
-
-
-        return [$reservationDto,$reservationPaymentDto,$this->completingSale($reservationDto->reservationId)];
+        $acquiringResult = $this->acquiringService->createPaid(
+            $performance->price * count($reservationDto->seats) * 100,
+            $reservationDto->reservationId,
+            "Продажа билета",
+            $reservationDto->performanceId,
+            $receipt,
+            $isDev
+        );
+         $this->transactionRepository->create($acquiringResult);
+        NotificationSailJob::dispatch($reservationDto->reservationId,'AUTHORIZED')->delay(now()->addMinutes(3));
+        return new SalesResponseDto($acquiringResult->status == 'NEW',$acquiringResult->paymentUrl);
     }
 
-    public function checkTicket($reservationId):bool | FilmCopy {
+
+    /**
+     * @param ReservationDto $dto
+     * @param bool $isDev
+     * @return SalesResponseDto|bool
+     * @throws \SoapFault
+     */
+    public function publishedPaymentNotSelect(ReservationDto $dto,bool $isDev = false):SalesResponseDto | bool
+    {
+        $user = $this->userRepository->getById(config('services.public_pay_user_id'));
+        $card = $this->cardRepository->getByUserId($user->id);
+        if (!$card) {
+            $cards = $this->userTicketSoftService->getCard($user->external_id);
+            foreach ($cards as $card) {
+                $this->cardRepository->createOrUpdate($card,$user->id);
+            }
+            $card = $this->cardRepository->getByUserId($user->id);
+        }
+        $dto->userId = $user->id;
+        $dto->externalId = $user->external_id;
+        $dto->number = $card->number;
+        $dto->name = $user->name;
+        /**
+         * Делаем обычное бронирование
+         */
+        $reservationDto = $this->reservationService->reservation($dto);
+        if (!$reservationDto) {
+            return false;
+        }
+        /**
+         * Делаем платное бронирование
+         */
+        $performance = $this->scheduleRepository->getByExternalId($reservationDto->performanceId);
+        $reservationPaymentDto = $this->bookingReservationService->reservationPayed($reservationDto->reservationId,$performance->price * count($reservationDto->seats));
+        $receipt = [];
+        foreach ($dto->selectIds as $selectId) {
+            $receipt['Items'][] = [
+                'Name' => 'Кино-билет',
+                'Price' => $performance->price * 100,
+                'Quantity' => 1,
+                'Amount' => $performance->price * 100,
+                "Tax" => 'none',
+                "PaymentObject" => "another"
+            ];
+        }
+        $receipt['Email'] = $dto->email ?? $user->email;
+        //$receipt['Phone'] = $user->phone;
+        $receipt['Taxation'] = 'usn_income_outcome';
+        $receipt['Recurrent'] = 'Кино-билет';
+
+
+        $acquiringResult = $this->acquiringService->createPaid(
+            $performance->price * count($reservationDto->seats) * 100,
+            $reservationDto->reservationId,
+            "Продажа билета",
+            $reservationDto->performanceId,
+            $receipt,
+            $isDev
+        );
+        $this->transactionRepository->create($acquiringResult);
+        NotificationSailJob::dispatch($reservationDto->reservationId,'PUBLISHED')->delay(now()->addMinutes(3));
+        return new SalesResponseDto($acquiringResult->status == 'NEW',$acquiringResult->paymentUrl);
+    }
+
+
+    public function checkPay($reservationId) {
+        $transaction = $this->transactionRepository->getByReservationId($reservationId);
+        $checkResult = $this->acquiringService->checkPaid($transaction->payment_id);
+        if ($checkResult->status == 'CONFIRMED') {
+            $transactionResult = $transaction->update(['status' => 'CONFIRMED']);
+            $resSale = $this->completingSale($reservationId);
+            if (!$resSale) {
+                return false;
+            }
+            if (gettype($resSale[1]->SellReservationResult->sellseats->sellseat) == 'array') {
+                $checkResult->sellSeats = $resSale[1]->SellReservationResult->sellseats->sellseat;
+            }
+            else {
+                $checkResult->sellSeats = [$resSale[1]->SellReservationResult->sellseats->sellseat];
+            }
+
+        }
+        return $checkResult;
+    }
+
+    public function checkPayExtended(int $reservationId,bool $isAuthorized) {
+         $transaction = $this->transactionRepository->getByReservationId($reservationId);
+
+        $booking = $this->bookingRepository->getReservationByReservationId($reservationId);
+        if (empty($booking)) {
+            $booking = $this->saleRepository->getReservationByReservationId($reservationId);
+        }
+
+        $seatNumber = $this->getSeats($booking->structure_element_id,json_decode($booking->seats));
+
+        $checkResult = $this->acquiringService->checkPaid($transaction->payment_id);
+        if (($checkResult->status == 'CONFIRMED') && ($transaction->status != 'CONFIRMED')) {
+            $transaction->update(['status' => 'CONFIRMED']);
+            $resSale = $this->completingSale($reservationId);
+            if (!$resSale) {
+                return false;
+            }
+            if (gettype($resSale[1]->SellReservationResult->sellseats->sellseat) == 'array') {
+                $checkResult->sellSeats = $resSale[1]->SellReservationResult->sellseats->sellseat;
+            }
+            else {
+                $checkResult->sellSeats = [$resSale[1]->SellReservationResult->sellseats->sellseat];
+            }
+        }
+
+        $qr =  config('services.url_qr').'/'.$reservationId;;
+        //NotificationSailJob::dispatch($reservationId,'PUBLISHED')->delay(now()->addSeconds(20));
+        //file_put_contents(storage_path().'/A_PAY.log', print_r([$booking->toArray()], true ), FILE_APPEND | LOCK_EX); // вывод информации
+
+        $dto = new CheckPayDto(
+            $booking->price *  count(json_decode($booking->seats)),
+            $booking->name,
+            $booking->name_hall,
+            $seatNumber,
+            $checkResult->status == 'CONFIRMED',
+            $qr
+        );
+        return $dto;
+    }
+    
+    
+    public function checkTicket(int $reservationId,bool $isAuthorized):bool | FilmCopy {
 
         $booking = $this->bookingRepository->getReservationByReservationId($reservationId);
         if (empty($booking)) {
@@ -249,13 +442,21 @@ class BookingServices
                 ];
             }
             $booking->seatNumber = $seatNumber;
+            $booking->qr = config('services.url_qr').'/'.$reservationId;
             return $booking;
 
     }
-    public function completingSale(int $reservationId) {
+    public function completingSale(int $reservationId): array | bool {
         $booking = $this->bookingRepository->getReservationByReservationId($reservationId);
+        if (empty($booking)) {
+            $booking = $this->saleRepository->getReservationByReservationId($reservationId);
+        }
+        if (empty($booking->seats)) {
+            return false;
+        }
         $seats = json_decode($booking->seats);
         $bookingReservation = $this->bookingReservationService->sellReservation($reservationId, count($seats) * $booking->price);
+
         if ($bookingReservation->SellReservationResult->reservationid) {
             $dto = $this->toCreateSalesDto($booking, $bookingReservation->SellReservationResult);
             $name = $booking->user_id.'-'.rand(1,999).'check-'.rand(1,999);
@@ -263,10 +464,10 @@ class BookingServices
                 'code' => config('services.url_qr').'/'.$reservationId  ,
                 'name' => $name
             ];
-            $resultSvg = Http::post(config('services.url_generate_qr'), $query);
-            $file = $resultSvg->getBody()->getContents();
-            $path =  storage_path() .'/app/public/img/qr/'.$name.'.svg';
-            file_put_contents($path,$file);
+//            $resultSvg = Http::post(config('services.url_generate_qr'), $query);
+//            $file = $resultSvg->getBody()->getContents();
+//            $path =  storage_path() .'/app/public/img/qr/'.$name.'.svg';
+//            file_put_contents($path,$file);
             $this->saleRepository->create($dto,$name.'.svg');
             $this->bookingRepository->deleteById($booking->id);
         }
@@ -293,62 +494,18 @@ class BookingServices
             PaidStatus::PAID()
         );
     }
-    
-    /**
-     * @param ReservationDto $dto
-     * @return bool|ResultReservationDto
-     */
-    protected function reservation(ReservationDto $dto): bool | ResultReservationDto
-    {
 
-        $timeReservation = \date('Y-m-d H:i:00');
-        $query = [
-            'cinemaId' => 1, //id
-            'cardNumber' => $dto->number, // номер карты
-            'seanceId' => $dto->idPerformance, //id сеанса
-            'containerId' => $dto->zalId, //id зала
-            'seats' =>  implode(',', $dto->selectIds), // список Id
-            'customerId' => $dto->externalId ,//id клюента,
-            'client' => $dto->name.' бронь '.$timeReservation,
-            'internalId' => $this->generateSession()
-        ];
-        $result = $this->bookingReservationService->reserveSeats2($query);
-        if (empty($result->ReserveSeats2Result->reservationnumber)) {
-            return false;
+    private function getSeats(int $structureElementId,array $seats) {
+        $hall = $this->hallRepository->getByStructureElementId($structureElementId);
+        $structure = unserialize($hall->hall_structure);
+        $seatNumber = [];
+        foreach ($seats as $itemSeat) {
+            $key = array_search($itemSeat, array_column($structure, 'name'));
+            $seatNumber[] = [
+                'label' => $structure[$key]['label'],
+                'row' => $structure[$key]['row'],
+            ];
         }
-        $reservationDto = $this->toDtoReservation($result, $dto);
-        $this->bookingRepository->create($reservationDto);
-        return $reservationDto;
-
-    }
-
-
-
-
-
-    /**
-     * @param $result
-     * @param ReservationDto $dto
-     * @return ResultReservationDto
-     */
-    protected function toDtoReservation($result, ReservationDto $dto): ResultReservationDto
-    {
-        return new ResultReservationDto(
-            $result->ReserveSeats2Result->reservationid,
-            $result->ReserveSeats2Result->reservationnumber,
-            $dto->userId,
-            Carbon::now()->format('Y-m-d H:i:s'),
-            $dto->selectIds,
-            $dto->idPerformance,
-            $dto->zalId
-        );
-    }
-
-    /**
-     * @return int
-     */
-    protected function generateSession(): int
-    {
-        return rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9).rand(0, 9);
+        return $seatNumber;
     }
 }

@@ -55,6 +55,7 @@ class SaleRepository
                 'schedules.start_time AS time',
                 'schedules.start_date AS show_date',
                 'sales.seats AS seats',
+                'sales.user_id AS user_id',
                 'sales.qr AS qr',
                 'sales.payment_status AS payment_status',
                 'sales.repayment_status AS repayment_status',

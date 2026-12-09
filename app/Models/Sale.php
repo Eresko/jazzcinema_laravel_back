@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int         $external_performance_id     Идентификатор сеанса кассовой системы
  * @property Carbon      $data                        Дата продажи
  * @property Json        $seats                       Места продажи
+ * @property string        $type                      Тип расчета
  * @property Carbon|null $created_at                  Дата создания
  * @property Carbon|null $updated_at                  Дата обновления
  */
@@ -39,6 +40,7 @@ class Sale extends Model
         'date',
         'qr',
         'seats',
+        'type',
     ];
 
     protected $casts = [

@@ -27,6 +27,7 @@ class ImgService
         $nameFile = $id . '-' . rand(0, 9) . rand(0, 9) . rand(0, 9) . '.jpg';
         $filePath = 'img/'.$type.'/' . $nameFile;
         $imgFile = (string) \Image::make($imgFile)->encode('jpg', 75);
+        //$imgFile = (string) \Image::make($imgFile);//->encode('jpg', 75);
         Storage::disk('public')->put($filePath, $imgFile);
         $this->fileRepository->create($nameFile,$type,$id);
     }

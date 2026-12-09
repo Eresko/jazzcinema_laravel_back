@@ -41,7 +41,21 @@ return [
         "url" =>env('TELEPHONE_IP_URL'),
         "token" =>env('TELEPHONE_IP_TOKEN')
         ],
+    't_bank' => [
+        "key" =>env('TERMINAL_KEY'),
+        "password" =>env('TERMINAL_PASSWORD'),
+        "terminal_url" =>env('TERMINAL_URL')
+        ],
     'key_crypt' => env('KEY_CRYPT'),
     'url_qr' => env('URL_QR'),
-    'url_generate_qr' => env('URL_GENERATE_QR')
+    'url_generate_qr' => env('URL_GENERATE_QR'),
+    'success_url' => env('SUCCESS_URL'),
+    'notification_url' => env('NOTIFICATION_URL'),
+    'dev_url' => env('DEV'),
+    'public_pay_user_id' => env('PUBLIC_PAY_USER_ID'),
+    'notification' =>  [
+        "url" =>env('NOTIFICATION_SERVICE_URL'),
+        "login" =>env('NOTIFICATION_SERVICE_LOGIN'),
+        "password" =>env('NOTIFICATION_SERVICE_PASSWORD')
+    ],
 ];

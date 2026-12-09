@@ -35,7 +35,7 @@ class FilmCopyController extends Controller
     public function getFilmCopyCurrent(Request $request)
     {
         return response()->json(
-            array_values(app(FilmCopyServices::class)->getFilmCopy('current')->toArray()),
+            app(FilmCopyServices::class)->getFilmCopy('current'),
             200
         );
 
@@ -65,7 +65,7 @@ class FilmCopyController extends Controller
     public function getFilmCopyFuture(Request $request)
     {
         return response()->json(
-            array_values(app(FilmCopyServices::class)->getFilmCopy('future')->toArray()),
+            app(FilmCopyServices::class)->getFilmCopy('future'),
             200
         );
 
@@ -95,7 +95,7 @@ class FilmCopyController extends Controller
     public function getFilmCopyPs(Request $request)
     {
         return response()->json(
-            array_values(app(FilmCopyServices::class)->getFilmCopy('ps')->toArray()),
+            app(FilmCopyServices::class)->getFilmCopy('ps'),
             200
         );
 
@@ -125,7 +125,7 @@ class FilmCopyController extends Controller
     public function getFilmCopyRetro(Request $request)
     {
         return response()->json(
-            array_values(app(FilmCopyServices::class)->getFilmCopy('retro')->toArray()),
+            app(FilmCopyServices::class)->getFilmCopy('retro'),
             200
         );
 
@@ -155,7 +155,37 @@ class FilmCopyController extends Controller
     public function getFilmCopyNotOnlyJazz(Request $request)
     {
         return response()->json(
-            array_values(app(FilmCopyServices::class)->getFilmCopy('NotOnlyJazz')->toArray()),
+            app(FilmCopyServices::class)->getFilmCopy('NotOnlyJazz'),
+            200
+        );
+
+    }
+
+    /**
+     * @OA\Get(
+     *     path="/api/film-copy/filmsofiya",
+     *     tags={"Фильмокопии"},
+     *     summary="Получение списка фильмов концертов",
+     *     @OA\Parameter(
+     *       name="page",
+     *       in="query",
+     *       @OA\Schema(
+     *               type="integer"
+     *           )
+     *      ),
+     *     @OA\Response(
+     *         response="200",
+     *         description="",
+     *         @OA\MediaType(
+     *              mediaType="application/json"
+     *         )
+     *     )
+     * )
+     */
+    public function getFilmCopyFilmsofiya(Request $request)
+    {
+        return response()->json(
+            app(FilmCopyServices::class)->getFilmCopy('filmsofiya'),
             200
         );
 

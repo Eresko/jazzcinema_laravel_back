@@ -15,6 +15,12 @@ use Carbon\Carbon;
 
 class UserController extends Controller
 {
+
+    public function __construct(
+        protected BookingServices $bookingServices,
+    ) {
+
+    }
     /**
      * @OA\Get(
      *     path="/api/users/cards",
@@ -95,7 +101,11 @@ class UserController extends Controller
     public function getReservation(Request $request)
     {
         return response()->json(
-            app(BookingServices::class)->getReservationByUser(\Auth::user(), empty($request->pages) ? 1 : (int)$request->pages, $request->search ?? ""),
+            $this->bookingServices->getReservationByUser(
+                \Auth::user(),
+                empty($request->pages) ? 1 : (int)$request->pages,
+                    $request->search ?? ""
+            ),
             200
         );
 

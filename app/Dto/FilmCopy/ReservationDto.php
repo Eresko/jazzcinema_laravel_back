@@ -14,7 +14,8 @@ class ReservationDto
     public function __construct(
         public int   $idPerformance,
         public int   $zalId,
-        public array $selectIds
+        public array $selectIds,
+        public ?string $email = null
     ) {
 
     }

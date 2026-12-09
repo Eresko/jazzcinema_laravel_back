@@ -2,6 +2,7 @@
 
 namespace App\Services\FilmCopy;
 
+use App\Models\Schedule;
 use App\Repositories\Halls\HallRepository;
 use App\Services\Paginator\PaginatorService;
 use Carbon\Carbon;
@@ -33,13 +34,37 @@ class ScheduleServices
         $schedules = $this->scheduleRepository->getCurrent();
         $halls = $this->hallRepository->getAll()->where('is_display_schedule', 0);
         $films = $this->filmCopyRepository->getByFilmCopyExternalIds($schedules->pluck("external_film_copy_id"));
+        $filmsArray = [];
+        foreach ($films as $film) {
+            $filmsArray[$film->external_film_copy_id] = $film;
+        }
         $schedules = $schedules->whereNotIn('external_film_copy_id', $films->where('publication', 0)->pluck('external_film_copy_id'))->whereNotIn('structure_element_id', $halls->pluck('structure_id'));
+        $schedules = $schedules->filter(function (Schedule $schedule) use ($filmsArray) {
+            if (!isset($filmsArray[$schedule->external_film_copy_id])) {
+                return false;
+            }
+            $startDate = $filmsArray[$schedule->external_film_copy_id]->start_date ?? null;
+            if ($startDate === null) {
+                return false;
+            }
+
+            $schedule->start_date_film_copy = $startDate;
+            return true;
+        });
+
+
         $schedules = $schedules->groupBy("start_date");
         return $schedules->map(function ($schedule) use ($films) {
             $filmCopySchedules = $schedule->groupBy("external_film_copy_id");
+            $array = array_values($this->getSchedule($filmCopySchedules, $films)->toArray());
+            usort($array, function ($a, $b) {
+                $dateA = Carbon::parse($a->start_date);
+                $dateB = Carbon::parse($b->start_date);
+                return $dateA->timestamp < $dateB->timestamp;
+            });
             return [
                 'day' => Carbon::parse($schedule->first()->start_date)->format('d.m.Y'),
-                'schedule' => array_values($this->getSchedule($filmCopySchedules, $films)->toArray())
+                'schedule' => $array
             ];
         });
     }
@@ -68,14 +93,18 @@ class ScheduleServices
         $schedule = $this->scheduleRepository->getByExternalId($performanceId);
         $film = $this->filmCopyRepository->getByFilmCopyExternalId($schedule->external_film_copy_id);
         return new ScheduleDto(
-            $schedule->external_performance_id,
-            $schedule->structure_element_id,
-            $schedule->price,
-            Carbon::parse($schedule->start_date . ' ' . $schedule->start_time)->format('H:i'),
-            Carbon::parse($schedule->start_date . ' ' . $schedule->start_time)->format('d.m.Y H:i'),
-            $schedule->hall,
-            strtotime($schedule->start_date . ' ' . $schedule->start_time),
-            str_replace(['Чапаев с нами','/'],'',$film->name),
+            performanceId: $schedule->external_performance_id,
+            StructureElementID: $schedule->structure_element_id,
+            price: $schedule->price,
+            time: Carbon::parse($schedule->start_date . ' ' . $schedule->start_time)->format('H:i'),
+            dateTime: Carbon::parse($schedule->start_date . ' ' . $schedule->start_time)->format('d.m.Y H:i'),
+            zal: $schedule->hall,
+            timestamp: strtotime($schedule->start_date . ' ' . $schedule->start_time),
+            isPublicSellable: $schedule->is_public_sellable == 1,
+            name: str_replace(['Чапаев с нами','/'],'',$film->name),
+            id:$schedule->id,
+            isSellable:$film->is_sellable
+
         );
     }
 
@@ -94,15 +123,16 @@ class ScheduleServices
                 return null;
             }
             return new ScheduleDto(
-                $scheduleItem->external_performance_id,
-                $scheduleItem->structure_element_id,
-                $scheduleItem->price,
-                Carbon::parse($scheduleItem->start_date . ' ' . $scheduleItem->start_time)->format('H:i'),
-                Carbon::parse($scheduleItem->start_date . ' ' . $scheduleItem->start_time)->format('d.m.Y H:i'),
-                $scheduleItem->hall,
-                strtotime($scheduleItem->start_date . ' ' . $scheduleItem->start_time),
-                str_replace(['Чапаев с нами','/'],'',$film->name),
-                $scheduleItem->id
+                performanceId: $scheduleItem->external_performance_id,
+                StructureElementID: $scheduleItem->structure_element_id,
+                price: $scheduleItem->price,
+                time: Carbon::parse($scheduleItem->start_date . ' ' . $scheduleItem->start_time)->format('H:i'),
+                dateTime: Carbon::parse($scheduleItem->start_date . ' ' . $scheduleItem->start_time)->format('d.m.Y H:i'),
+                zal: $scheduleItem->hall,
+                timestamp: strtotime($scheduleItem->start_date . ' ' . $scheduleItem->start_time),
+                isPublicSellable: $scheduleItem->is_public_sellable == 1,
+                name: str_replace(['Чапаев с нами','/'],'',$film->name),
+                id: $scheduleItem->id
             );
         })->whereNotNull();
 
@@ -129,6 +159,26 @@ class ScheduleServices
     {
         return $this->scheduleRepository->deleteById($id);
     }
+
+
+    /**
+     * @param int $performanceId
+     * @param string $status
+     * @return bool
+     */
+    public function updateIsPublicSellable(int $performanceId,string $status): bool {
+        $schedule = $this->scheduleRepository->getByExternalId($performanceId);
+        if (empty($schedule)) {
+            return false;
+        }
+        $isEnabled = filter_var($status, FILTER_VALIDATE_BOOLEAN);
+        return (bool) $schedule->update([
+            'is_public_sellable' => $isEnabled
+        ]);
+
+    }
+
+
     /**
      * @param Collection $filmCopySchedules
      * @param Collection $films
@@ -147,7 +197,8 @@ class ScheduleServices
                 $film->external_film_copy_id,
                 $film->id,
                 $film->genre ?? "",
-                $schedule
+                $schedule,
+                $film->start_date
             );
         })->whereNotNull();
     }
@@ -164,13 +215,14 @@ class ScheduleServices
                 continue;
             }
             $times[] = new ScheduleDto(
-                $itemSchedule->external_performance_id,
-                $itemSchedule->structure_element_id,
-                $itemSchedule->price,
-                Carbon::parse($itemSchedule->start_date . ' ' . $itemSchedule->start_time)->format('H:i'),
-                Carbon::parse($itemSchedule->start_date . ' ' . $itemSchedule->start_time)->format('d.m.Y H:i'),
-                $itemSchedule->hall,
-                strtotime($itemSchedule->start_date . ' ' . $itemSchedule->start_time)
+                performanceId: $itemSchedule->external_performance_id,
+                StructureElementID: $itemSchedule->structure_element_id,
+                price: $itemSchedule->price,
+                time: Carbon::parse($itemSchedule->start_date . ' ' . $itemSchedule->start_time)->format('H:i'),
+                dateTime: Carbon::parse($itemSchedule->start_date . ' ' . $itemSchedule->start_time)->format('d.m.Y H:i'),
+                zal: $itemSchedule->hall,
+                timestamp: strtotime($itemSchedule->start_date . ' ' . $itemSchedule->start_time),
+                isPublicSellable: $itemSchedule->is_public_sellable == 1
             );
         }
         return $times;

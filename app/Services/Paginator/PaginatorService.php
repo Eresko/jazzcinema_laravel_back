@@ -12,6 +12,9 @@ class PaginatorService
 
     public function toPagination(Collection $data, int $currentPage = 1, int $perPage = 10): object
     {
+        $data = $data->values();
+        file_put_contents(storage_path().'/A_BOOK_2.log', print_r([$data->count()], true ), FILE_APPEND | LOCK_EX); // вывод информации
+
         $obj = $this->createObject();
         $currentPage = $currentPage < 0 ? 1 : $currentPage;
         $remainder = $data->count() % $perPage ? 1 : 0;

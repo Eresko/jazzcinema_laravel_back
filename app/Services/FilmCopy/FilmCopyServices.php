@@ -14,7 +14,7 @@ use App\Repositories\Films\ScheduleRepository;
 use App\Dto\FilmCopy\FilmCopyDto;
 use App\Dto\FilmCopy\FilmCopyOldDto;
 use App\Repositories\HandBook\FileRepository;
-
+use Illuminate\Support\Facades\Log;
 class FilmCopyServices
 {
     public function __construct(
@@ -47,13 +47,18 @@ class FilmCopyServices
             $sortString = $sort[0] == 'start' ? 'start_date' : 'end_date';
             $typeSort = $sort[1] == 'up' ? "ASC" : "DESC";
         }
+        //file_put_contents(storage_path().'/A_DATE.log', print_r(Carbon::now()->format('Y-m-d'), true ), FILE_APPEND | LOCK_EX); // вывод информации
 
-        $filmCopies = $this->filmCopyRepository->get($search, $sortString, $typeSort)->where('end_date', '>', Carbon::now());
+        $filmCopies = $this->filmCopyRepository->get($search, $sortString, $typeSort)->where('end_date', '>=', Carbon::now()->format('Y-m-d'));
         $filmCopies = $filmCopies->each(function ($filmCopy) {
             $filmCopy->name = str_replace(['Чапаев с нами','/'],'',$filmCopy->name);
             return $filmCopy;
         });
-        return $this->paginatorService->toPagination($filmCopies, $page);
+        $pageFilmCopies = $this->paginatorService->toPagination($filmCopies, $page);
+        if ($pageFilmCopies->currentPage > $pageFilmCopies->lastPage) {
+            $pageFilmCopies =  $this->paginatorService->toPagination($filmCopies, $pageFilmCopies->lastPage);
+        }
+        return $pageFilmCopies;
     }
 
 
@@ -69,6 +74,9 @@ class FilmCopyServices
         $filmCopy->not_only_jazz = !(empty($filmCopy->not_only_jazz) || $filmCopy->not_only_jazz == 0);
         $filmCopy->publication = !(empty($filmCopy->publication) || $filmCopy->publication == 0);
         $filmCopy->retro = !(empty($filmCopy->retro) || $filmCopy->retro == 0);
+        $filmCopy->is_filmosofiya = !(empty($filmCopy->is_filmosofiya) || $filmCopy->is_filmosofiya == 0);
+        $filmCopy->is_pushkin = !(empty($filmCopy->is_pushkin) || $filmCopy->is_pushkin == 0);
+        $filmCopy->is_sellable = !(empty($filmCopy->is_sellable) || $filmCopy->is_sellable == 0);
         $banners = $this->imgService->get($filmCopy->id, 'banner-film-copy');
         $video = $this->videoService->get($filmCopy->id, 'video-film-copy');
         $filmCopy->bannerUrl = empty($banners) ? null : config('services.app_url').'/img/'.$banners->type.'/'.$banners->name;
@@ -89,6 +97,7 @@ class FilmCopyServices
         if ($videoFile) {
             $this->videoService->update($filmCopy->id, 'video-film-copy', $videoFile);
         }
+        Log::info('Обновление фильмокопии:', ['response' => $dto->toArray()]);
         return $this->filmCopyRepository->update($id, $dto);
     }
 
@@ -130,10 +139,34 @@ class FilmCopyServices
     }
 
 
-    public function getFilmCopy(string $type): Collection
+    public function getFilmCopy(string $type): array
     {
         $filmCopies = $this->$type();
-        return $filmCopies->each(function ($filmCopy) {
+
+        $allActiveFilms = $this->filmCopyRepository->get(null)->where('end_date', '>', Carbon::now())->where('publication', 1);
+
+
+        $processedFilms = $allActiveFilms->map(function ($filmCopy) {
+            $filmCopy->name = str_replace(['Чапаев с нами', '/'], '', $filmCopy->name);
+            $posters = $this->imgService->get($filmCopy->id, 'banner-film-copy');
+
+            $filmCopy->posters = empty($posters)
+                ? null
+                : config('services.app_url') . '/img/' . $posters->type . '/' . $posters->name;
+
+            return $filmCopy;
+        })->where('posters', '!=', null); // Исключаем фильмы без постеров
+
+        // 3. Считаем количество для каждого типа из вашего списка
+        $countActiveTypes = [
+            'not_only_jazz'  => $processedFilms->where('not_only_jazz', true)->count(),
+            'retro'          => $processedFilms->where('retro', true)->count(),
+            'ps'             => $processedFilms->where('ps', true)->count(),
+            'is_filmosofiya' => $processedFilms->where('is_filmosofiya', true)->count(),
+        ];
+
+
+        $result =  $filmCopies->each(function ($filmCopy) {
             $filmCopy->name = str_replace(['Чапаев с нами','/'],'',$filmCopy->name);
             $posters = $this->imgService->get($filmCopy->id, 'banner-film-copy');
             if (empty($posters)) {
@@ -143,6 +176,8 @@ class FilmCopyServices
             }
             return $filmCopy;
         })->where("posters", "!=", null);
+
+        return ['film_copies' => array_values($result->toArray()), 'count_active_types' => $countActiveTypes];
     }
 
 
@@ -194,12 +229,17 @@ class FilmCopyServices
         return $this->filmCopyRepository->get(null)->where('start_date', '>', Carbon::now())->where('publication', 1);
     }
 
+    protected function filmsofiya(): Collection
+    {
+        return $this->filmCopyRepository->get(null)->where('end_date', '>', Carbon::now())->where('publication', 1)->where('is_filmosofiya', true);
+    }
+
     /**
      * @return Collection
      */
     protected function current(): Collection
     {
-        return $this->filmCopyRepository->get(null)->where('start_date', '<', Carbon::now())->where('end_date', '>', Carbon::now())->where('publication', 1);
+        return $this->filmCopyRepository->get(null,'start_date','DESC')->where('start_date', '<', Carbon::now())->where('end_date', '>', Carbon::now())->where('publication', 1);
 
     }
 

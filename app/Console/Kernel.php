@@ -21,12 +21,14 @@ class Kernel extends ConsoleKernel
             ->dailyAt('09:05');
 //        $schedule->command('update:film_copy')
 //            ->everyFifteenMinutes();
-
-        
+        $schedule->command('auth:ring')
+            ->everyTwoHours();
+        $schedule->command('export:schedule')
+            ->everyMinute();
         $schedule->command('export:schedule')
            ->everyMinute();
-        $schedule->command('export:guest')
-            ->dailyAt('19:05');
+//        $schedule->command('export:guest')
+//            ->dailyAt('19:05');
            //->everyThreeMinutes();
     }
 

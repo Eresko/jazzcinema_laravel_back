@@ -21,6 +21,34 @@ class BookingReservationService
     }
 
 
+    public function paidBonus(int $reservationId, int $sum) {
+        $client = new \SoapClient(
+            config('services.ticket_soft_url')."webpart-all/services/WebPart?WSDL",
+            [
+                'soap_version' => SOAP_1_2,
+                'encoding' => 'UTF-8',
+                'trace' => true
+            ]
+        );
+        /**
+         * cinemaId            – Идентификатор кинотеатра или стадиона.
+         * reservationId            – Идентификатор брони.
+         * sum                    – Сумма оплаты.
+         * bonuses            – Сумма оплаты в бонусах.
+         * internalId            – Внешний id который может быть использован для
+         */
+        $query = [
+            'cinemaId' => 1, //id
+            'reservationId' => $reservationId, // id брони
+            'internalId' => $reservationId, // id брони
+            'contractId' => 36626724,
+            'sum' => $sum, //сумма оплаты
+            'bonuses' => $sum, //сумма оплаты бонусами
+        ];
+        return $client->ReservationPayedWithBonuses($query);
+
+    }
+
     /**
      * ПОметить бронь как оплаченную
      *
