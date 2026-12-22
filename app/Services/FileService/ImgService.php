@@ -7,11 +7,11 @@ use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use App\Repositories\HandBook\FileRepository;
-use Illuminate\Support\Facades\Storage;
+use App\Services\FileStorageService;
 class ImgService
 {
 
-    public function __construct(protected FileRepository $fileRepository)
+    public function __construct(protected FileRepository $fileRepository, protected FileStorageService $fileStorage)
     {
     }
 
@@ -25,11 +25,11 @@ class ImgService
             return;
         }
         $nameFile = $id . '-' . rand(0, 9) . rand(0, 9) . rand(0, 9) . '.jpg';
-        $filePath = 'img/'.$type.'/' . $nameFile;
+        $filePath = $this->fileStorage->directoryForType($type).'/'.$nameFile;
         $imgFile = (string) \Image::make($imgFile)->encode('jpg', 75);
         //$imgFile = (string) \Image::make($imgFile);//->encode('jpg', 75);
-        Storage::disk('public')->put($filePath, $imgFile);
-        $this->fileRepository->create($nameFile,$type,$id);
+        $this->fileStorage->put($filePath, $imgFile, 's3');
+        $this->fileRepository->create($filePath, $type, $id);
     }
 
 
@@ -46,9 +46,9 @@ class ImgService
     public function update(int $id,string $type, UploadedFile|null $imgFile):void {
         $file = $this->fileRepository->getById($id,$type);
         if (!empty($file)) {
-            $filePath = 'img/'.$type.'/'.$file->name;
+            $filePath = $this->fileStorage->safePath($file->name, $type);
             $this->fileRepository->delete($id,$type);
-            Storage::disk('public')->delete($filePath);
+            $this->fileStorage->delete($filePath, 's3');
         }
 
 

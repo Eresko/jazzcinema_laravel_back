@@ -6,11 +6,11 @@ use Carbon\Carbon;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use App\Repositories\HandBook\FileRepository;
-use Illuminate\Support\Facades\Storage;
+use App\Services\FileStorageService;
 
 class VideoService
 {
-    public function __construct(protected FileRepository $fileRepository)
+    public function __construct(protected FileRepository $fileRepository, protected FileStorageService $fileStorage)
     {
     }
 
@@ -29,9 +29,9 @@ class VideoService
         }
 
         $nameFile = $id . '-' .$videoFile->getClientOriginalName();
-        $filePath = 'public/img/'.$type;
-        $videoFile->storeAs($filePath, $nameFile);
-        $this->fileRepository->create($nameFile, $type, $id);
+        $filePath = $this->fileStorage->directoryForType($type).'/'.$nameFile;
+        $this->fileStorage->putUploadedFile($filePath, $videoFile, 's3');
+        $this->fileRepository->create($filePath, $type, $id);
     }
 
 
@@ -50,9 +50,9 @@ class VideoService
     {
         $file = $this->fileRepository->getById($id, $type);
         if (!empty($file)) {
-            $filePath = 'img/'.$type.'/'.$file->name;
+            $filePath = $this->fileStorage->safePath($file->name, $type);
             $this->fileRepository->delete($id, $type);
-            Storage::disk('public')->delete($filePath);
+            $this->fileStorage->delete($filePath, 's3');
         }
 
 
@@ -64,12 +64,12 @@ class VideoService
     {
         $file = $this->fileRepository->getById($id, $type);
         if (!empty($file)) {
-            $filePath = 'img/'.$type.'/'.$file->name;
+            $filePath = $this->fileStorage->safePath($file->name, $type);
             $this->fileRepository->delete($id, $type);
-            Storage::disk('public')->delete($filePath);
+            $this->fileStorage->delete($filePath, 's3');
         }
 
-        $this->fileRepository->create($nameFile, $type, $id);
+        $this->fileRepository->create($this->fileStorage->directoryForType($type).'/'.$nameFile, $type, $id);
 
     }
 

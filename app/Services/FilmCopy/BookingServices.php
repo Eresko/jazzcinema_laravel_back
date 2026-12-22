@@ -30,6 +30,7 @@ use App\Dto\FilmCopy\SalesDto;
 use App\Services\Notification\NotificationTelegramService;
 use Illuminate\Support\Facades\Http;
 use App\Services\Acquiring\AcquiringService;
+use App\Services\FileStorageService;
 use App\Repositories\Users\UserRepository;
 class BookingServices
 {
@@ -47,6 +48,7 @@ class BookingServices
         protected NotificationTelegramService $notificationTelegramService,
         protected FilmCopyRepository          $filmCopyRepository,
          protected ReservationService          $reservationService,
+         protected FileStorageService $fileStorage,
          protected UserRepository          $userRepository
     ) {
     }

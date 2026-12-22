@@ -14,6 +14,8 @@ use App\Repositories\Films\ScheduleRepository;
 use App\Dto\FilmCopy\FilmCopyDto;
 use App\Dto\FilmCopy\FilmCopyOldDto;
 use App\Repositories\HandBook\FileRepository;
+use App\Services\FileStorageService;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 class FilmCopyServices
 {
@@ -25,6 +27,7 @@ class FilmCopyServices
         protected ImgService       $imgService,
         protected VideoService       $videoService,
         protected FileRepository     $fileRepository,
+        protected FileStorageService $fileStorage,
     ) {
     }
 
@@ -79,11 +82,11 @@ class FilmCopyServices
         $filmCopy->is_sellable = !(empty($filmCopy->is_sellable) || $filmCopy->is_sellable == 0);
         $banners = $this->imgService->get($filmCopy->id, 'banner-film-copy');
         $video = $this->videoService->get($filmCopy->id, 'video-film-copy');
-        $filmCopy->bannerUrl = empty($banners) ? null : config('services.app_url').'/img/'.$banners->type.'/'.$banners->name;
+        $filmCopy->bannerUrl = empty($banners) ? null : $this->fileStorage->url($this->fileStorage->safePath($banners->name, 'banner-film-copy'), 's3');
         if (empty($video)) {
             $filmCopy->videoUrl = null;
         } else {
-            $filmCopy->videoUrl = config('services.app_url').'/img/'.$video->type.'/'.$video->name;
+            $filmCopy->videoUrl = $this->fileStorage->url($this->fileStorage->safePath($video->name, 'video-film-copy'), 's3');
         }
         return $filmCopy;
     }
@@ -121,7 +124,7 @@ class FilmCopyServices
             $filmCopy->id,
             str_replace(['Чапаев с нами','/'],'',$filmCopy->name),
             explode(",", $filmCopy->actors),
-            empty($banners) ? "" : config('services.app_url').'/img/'.$banners->type.'/'.$banners->name,
+            empty($banners) ? "" : $this->fileStorage->url($this->fileStorage->safePath($banners->name, 'banner-film-copy'), 's3'),
             $filmCopy->start_date,
             $filmCopy->end_date,
             explode(",", $filmCopy->genre),
@@ -134,7 +137,7 @@ class FilmCopyServices
             false,
             array_values($schedules->toArray()),
             "11111",
-            empty($video) ? "" : config('services.app_url').'/img/'.$video->type.'/'.$video->name,
+            empty($video) ? "" : $this->fileStorage->url($this->fileStorage->safePath($video->name, 'video-film-copy'), 's3'),
         );
     }
 
@@ -152,7 +155,7 @@ class FilmCopyServices
 
             $filmCopy->posters = empty($posters)
                 ? null
-                : config('services.app_url') . '/img/' . $posters->type . '/' . $posters->name;
+                : $this->fileStorage->url($this->fileStorage->safePath($posters->name, 'banner-film-copy'), 's3');
 
             return $filmCopy;
         })->where('posters', '!=', null); // Исключаем фильмы без постеров
@@ -172,7 +175,7 @@ class FilmCopyServices
             if (empty($posters)) {
                 $filmCopy->posters = null;
             } else {
-                $filmCopy->posters = config('services.app_url').'/img/'.$posters->type.'/'.$posters->name;
+                $filmCopy->posters = $this->fileStorage->url($this->fileStorage->safePath($posters->name, 'banner-film-copy'), 's3');
             }
             return $filmCopy;
         })->where("posters", "!=", null);
@@ -186,7 +189,8 @@ class FilmCopyServices
      */
     public function listRepositoryFile(): array
     {
-        $dirFiles = scandir(public_path().'/img/video-film-copy');
+        $dirFiles = Storage::disk('s3')->files('uploads/videos');
+        $dirFiles = array_map('basename', $dirFiles);
         $files = $this->fileRepository->get()->where('type', 'video-film-copy')->pluck('name')->toArray();
         $response = [];
         foreach ($dirFiles as $dirFile) {

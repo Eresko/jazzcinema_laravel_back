@@ -9,6 +9,7 @@ use App\Repositories\HandBook\BannerRepository;
 use App\Services\Paginator\PaginatorService;
 use Illuminate\Support\Collection;
 use App\Services\FileService\ImgService;
+use App\Services\FileStorageService;
 use Illuminate\Http\UploadedFile;
 
 class BannerServices
@@ -18,6 +19,7 @@ class BannerServices
         protected BannerRepository $bannerRepository,
         protected PaginatorService $paginatorService,
         protected ImgService $imgService,
+        protected FileStorageService $fileStorage,
     )
     {
     }
@@ -47,7 +49,7 @@ class BannerServices
     public function get(int $id) {
         $banner = $this->bannerRepository->getById($id);
         $banner->img = $this->imgService->get($banner->id,'banner');
-        $banner->fileUrl = config('services.app_url').'/img/'.$banner->img->type.'/'.$banner->img->name;
+        $banner->fileUrl = $this->fileStorage->url($this->fileStorage->safePath($banner->img->name, 'banner'), 's3');
         return $banner;
         
         
@@ -61,7 +63,7 @@ class BannerServices
                 $img = null;
             }
             else {
-                $img = config('services.app_url').'/img/'.$img->type.'/'.$img->name;
+                $img = $this->fileStorage->url($this->fileStorage->safePath($img->name, 'banner'), 's3');
             }
             return ['id' => $banner->id, 'img' => $img];
         })->where("img","!=",NULL);
