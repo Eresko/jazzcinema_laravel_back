@@ -138,12 +138,13 @@ class ScheduleController extends Controller
 
     public function getById(int $id)
     {
-        $schedule = \App\Models\Schedule::with("filmCopy")->findOrFail($id);
+        $schedule = \App\Models\Schedule::findOrFail($id);
+        $filmCopy = \App\Models\FilmCopy::query()->where("external_film_copy_id", $schedule->external_film_copy_id)->first();
         $dateTime = \Carbon\Carbon::parse($schedule->start_date . " " . $schedule->start_time);
 
         return response()->json([
             "id" => $schedule->id,
-            "name" => $schedule->filmCopy?->name,
+            "name" => $filmCopy?->name,
             "hall" => $schedule->hall,
             "dateTime" => $dateTime->format("d.m.Y H:i"),
             "start_date" => $schedule->start_date,
@@ -153,8 +154,8 @@ class ScheduleController extends Controller
             "is_public_sellable" => (bool) $schedule->is_public_sellable,
             "pro_culture_event_id" => $schedule->pro_culture_event_id,
             "filmCopy" => [
-                "id" => $schedule->filmCopy?->id,
-                "is_pushkin" => (bool) ($schedule->filmCopy?->is_pushkin ?? false),
+                "id" => $filmCopy?->id,
+                "is_pushkin" => (bool) ($filmCopy?->is_pushkin ?? false),
             ],
         ], 200);
     }
