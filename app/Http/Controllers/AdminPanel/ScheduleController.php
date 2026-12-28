@@ -160,8 +160,14 @@ class ScheduleController extends Controller
         ], 200);
     }
 
-    public function update(\Illuminate\Http\Request $request, int $id)
+    public function update(\Illuminate\Http\Request $request, ?int $id = null)
     {
+        $id = $id ?? $request->input("id");
+        if (!is_numeric($id) || (int) $id < 1) {
+            abort(404, "Schedule ID is required");
+        }
+        $id = (int) $id;
+
         $isPublicSellable = filter_var($request->input("is_public_sellable"), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
         $proCultureEventId = $request->input("pro_culture_event_id");
         if ($proCultureEventId === "") {

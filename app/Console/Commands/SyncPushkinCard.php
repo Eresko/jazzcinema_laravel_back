@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
 use App\Models\FilmCopy;
 use App\Models\Schedule;
 use App\Services\ProCultureClient;
@@ -18,6 +19,20 @@ class SyncPushkinCard extends Command
     public function handle(ProCultureClient $client): int
     {
         $dryRun = (bool) $this->option('dry-run');
+        $missingConfig = [];
+        if (!config('services.pro_culture.url')) {
+            $missingConfig[] = 'PRO_CULTURE_URL';
+        }
+        if (!config('services.pro_culture.token')) {
+            $missingConfig[] = 'PRO_CULTURE_TOKEN';
+        }
+        if ($missingConfig !== []) {
+            $message = 'pushkin:sync пропущена: не заполнены ' . implode(', ', $missingConfig) . ' в .env.';
+            Log::info($message, ['missing_config' => $missingConfig]);
+            $this->info($message);
+            return Command::SUCCESS;
+        }
+
         $this->info('Старт синхронизации с Пушкинской картой...' . ($dryRun ? ' [DRY-RUN]' : ''));
 
         $filmsToSync = FilmCopy::where('is_pushkin', true)

@@ -23,6 +23,8 @@ class Kernel extends ConsoleKernel
 //            ->everyFifteenMinutes();
         $schedule->command('auth:ring')
             ->everyTwoHours();
+        $schedule->command('pushkin:sync')
+            ->everyFifteenMinutes();
         $schedule->command('export:schedule')
             ->everyMinute();
         $schedule->command('export:schedule')
