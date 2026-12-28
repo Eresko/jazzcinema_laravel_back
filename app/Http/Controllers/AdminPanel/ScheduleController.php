@@ -162,6 +162,16 @@ class ScheduleController extends Controller
 
     public function update(\Illuminate\Http\Request $request, int $id)
     {
+        $isPublicSellable = filter_var($request->input("is_public_sellable"), FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        $proCultureEventId = $request->input("pro_culture_event_id");
+        if ($proCultureEventId === "") {
+            $proCultureEventId = null;
+        }
+        $request->merge([
+            "is_public_sellable" => $isPublicSellable,
+            "pro_culture_event_id" => $proCultureEventId,
+        ]);
+
         $validated = $request->validate([
             "is_public_sellable" => ["required", "boolean"],
             "pro_culture_event_id" => ["nullable", "integer", "min:0"],
