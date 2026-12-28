@@ -122,6 +122,7 @@ Route::group([
     Route::get('booking', [AdminPanelController\BookingController::class, 'get']);
     Route::get('sale', [AdminPanelController\SaleController::class, 'get']);
     Route::get('pushkin-sales', [AdminPanelController\PushkinSalesController::class, 'get']);
+    Route::post('pushkin-sales/{id}/retry-vtb', [AdminPanelController\PushkinSalesController::class, 'retryVtb']);
     Route::get('notification', [AdminPanelController\NotificationController::class, 'get']);
     Route::post('notification', [AdminPanelController\NotificationController::class, 'create ']);
     Route::delete('notification/{id}', [AdminPanelController\NotificationController::class, 'delete']);

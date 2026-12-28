@@ -14,7 +14,7 @@ class VtbRegistryService
     public function registerSale(Sale $sale, Schedule $schedule, array $sellSeats): void
     {
         $price = (int) $schedule->price;
-        $this->send([
+        $this->send($sale, [
             'event_id' => $schedule->pro_culture_event_id,
             'ticket_number' => $sale->reservation_number,
             'barcode' => $this->resolveBarcode($sale, $sellSeats),
@@ -27,7 +27,7 @@ class VtbRegistryService
     public function registerRefund(Sale $sale, Schedule $schedule): void
     {
         $price = (int) $schedule->price;
-        $this->send([
+        $this->send($sale, [
             'event_id' => $schedule->pro_culture_event_id,
             'ticket_number' => $sale->reservation_number,
             'barcode' => $sale->qr ?: (string) $sale->reservation_id,
@@ -61,27 +61,25 @@ class VtbRegistryService
         return $sale->qr ?: (string) $sale->reservation_number;
     }
 
-    private function send(array $payload): void
+    private function send(Sale $sale, array $payload): void
     {
         $url = trim((string) config('services.vtb_registry.url'));
         $token = trim((string) config('services.vtb_registry.token'));
 
         if ($url === '' || $token === '') {
-            Log::warning('VTB ticket registry is not configured', [
-                'url_configured' => $url !== '',
-                'token_configured' => $token !== '',
-                'payload' => $payload,
-            ]);
+            $message = 'Не задан VTB_REGISTRY_URL или VTB_REGISTRY_TOKEN в .env';
+            $sale->update(['vtb_registry_status' => 'PENDING', 'vtb_registry_error' => $message]);
+            Log::warning('VTB ticket registry is not configured', ['sale_id' => $sale->id, 'payload' => $payload]);
             return;
         }
 
         try {
             Http::acceptJson()->withToken($token)->post($url, $payload)->throw();
+            $sale->update(['vtb_registry_status' => 'SENT', 'vtb_registry_sent_at' => now(), 'vtb_registry_error' => null]);
         } catch (\Throwable $exception) {
-            Log::warning('VTB ticket registry request failed', [
-                'message' => $exception->getMessage(),
-                'payload' => $payload,
-            ]);
+            $sale->update(['vtb_registry_status' => 'FAILED', 'vtb_registry_error' => $exception->getMessage()]);
+            Log::warning('VTB ticket registry request failed', ['sale_id' => $sale->id, 'message' => $exception->getMessage(), 'payload' => $payload]);
+            throw $exception;
         }
     }
 }

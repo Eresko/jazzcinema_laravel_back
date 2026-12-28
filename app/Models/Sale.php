@@ -21,10 +21,14 @@ class Sale extends Model
         'qr',
         'seats',
         'type',
+        'vtb_registry_status',
+        'vtb_registry_sent_at',
+        'vtb_registry_error',
     ];
 
     protected $casts = [
-        'seats' => 'json'
+        'seats' => 'json',
+        'vtb_registry_sent_at' => 'datetime',
     ];
 
     public function user()

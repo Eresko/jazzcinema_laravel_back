@@ -5,12 +5,25 @@ namespace App\Http\Controllers\AdminPanel;
 use App\Http\Controllers\Controller;
 use App\Models\Hall;
 use App\Models\Sale;
+use App\Models\Schedule;
+use App\Jobs\SendTicketToVtbRegistryJob;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class PushkinSalesController extends Controller
 {
+    public function retryVtb(int $id)
+    {
+        $sale = Sale::findOrFail($id);
+        if ($sale->type !== 'tbank_pushkin') return response()->json(['message' => 'Продажа не относится к Пушкинской карте'], 422);
+        $schedule = Schedule::where('external_performance_id', $sale->external_performance_id)->first();
+        if (!$schedule) return response()->json(['message' => 'Сеанс для продажи не найден'], 422);
+        $seats = is_array($sale->seats) ? $sale->seats : (json_decode((string) $sale->seats, true) ?: []);
+        $sale->update(['vtb_registry_status' => 'PENDING', 'vtb_registry_error' => null]);
+        SendTicketToVtbRegistryJob::dispatch($sale->fresh(), $schedule, $seats);
+        return response()->json(['success' => true, 'data' => ['id' => (int) $sale->id, 'vtb_registry_status' => $sale->vtb_registry_status, 'vtb_registry_sent_at' => $sale->vtb_registry_sent_at, 'vtb_registry_error' => $sale->vtb_registry_error]]);
+    }
     public function get(Request $request)
     {
         $dateFrom = $request->input('date_from');
@@ -81,7 +94,7 @@ class PushkinSalesController extends Controller
             ->select([
                 'sales.id', 'sales.created_at', 'sales.date as sale_date', 'sales.reservation_number',
                 'sales.reservation_id', 'sales.structure_element_id', 'sales.seats', 'sales.payment_status',
-                'sales.repayment_status', 'schedules.start_date', 'schedules.start_time', 'schedules.hall as hall_name',
+                'sales.repayment_status', 'sales.vtb_registry_status', 'sales.vtb_registry_sent_at', 'sales.vtb_registry_error', 'schedules.start_date', 'schedules.start_time', 'schedules.hall as hall_name',
                 'schedules.pro_culture_event_id', 'film_copies.name as film_name', 'transaction_data.amount',
                 'transaction_data.payment_id',
             ]);
