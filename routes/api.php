@@ -126,6 +126,8 @@ Route::group([
     Route::post('notification', [AdminPanelController\NotificationController::class, 'create ']);
     Route::delete('notification/{id}', [AdminPanelController\NotificationController::class, 'delete']);
     Route::get('schedule', [AdminPanelController\ScheduleController::class, 'get']);
+    Route::get('schedule/{id}', [AdminPanelController\ScheduleController::class, 'getById']);
+    Route::post('update-schedule/{id}', [AdminPanelController\ScheduleController::class, 'update']);
     Route::delete('schedule/{id}', [AdminPanelController\ScheduleController::class, 'delete']);
     Route::put('schedule/{id}/{status}', [AdminPanelController\ScheduleController::class, 'updateIsPublicSellable']);
     Route::get('staff', [AdminPanelController\StaffController::class, 'get']);

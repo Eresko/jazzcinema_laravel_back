@@ -136,6 +136,53 @@ class ScheduleController extends Controller
      * )
      */
 
+    public function getById(int $id)
+    {
+        $schedule = \App\Models\Schedule::with("filmCopy")->findOrFail($id);
+        $dateTime = \Carbon\Carbon::parse($schedule->start_date . " " . $schedule->start_time);
+
+        return response()->json([
+            "id" => $schedule->id,
+            "name" => $schedule->filmCopy?->name,
+            "hall" => $schedule->hall,
+            "dateTime" => $dateTime->format("d.m.Y H:i"),
+            "start_date" => $schedule->start_date,
+            "start_time" => $schedule->start_time,
+            "external_performance_id" => $schedule->external_performance_id,
+            "external_film_copy_id" => $schedule->external_film_copy_id,
+            "is_public_sellable" => (bool) $schedule->is_public_sellable,
+            "pro_culture_event_id" => $schedule->pro_culture_event_id,
+            "filmCopy" => [
+                "id" => $schedule->filmCopy?->id,
+                "is_pushkin" => (bool) ($schedule->filmCopy?->is_pushkin ?? false),
+            ],
+        ], 200);
+    }
+
+    public function update(\Illuminate\Http\Request $request, int $id)
+    {
+        $validated = $request->validate([
+            "is_public_sellable" => ["required", "boolean"],
+            "pro_culture_event_id" => ["nullable", "integer", "min:0"],
+        ]);
+
+        $schedule = \App\Models\Schedule::findOrFail($id);
+        $schedule->update([
+            "is_public_sellable" => (bool) $validated["is_public_sellable"],
+            "pro_culture_event_id" => $validated["pro_culture_event_id"] ?? null,
+        ]);
+
+        return response()->json([
+            "success" => true,
+            "message" => "Сеанс обновлен",
+            "data" => [
+                "id" => $schedule->id,
+                "is_public_sellable" => (bool) $schedule->is_public_sellable,
+                "pro_culture_event_id" => $schedule->pro_culture_event_id,
+            ],
+        ], 200);
+    }
+
     public function updateIsPublicSellable(int $id,string $status) {
         return response()->json(
             app(ScheduleServices::class)->updateIsPublicSellable($id,$status),
