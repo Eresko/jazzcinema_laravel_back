@@ -1,102 +1,113 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Acquiring;
 
-
-use Carbon\Carbon;
-
-use App\Services\Export\CursService;
-use App\Dto\Transaction\TransactionDto;
 use App\Dto\Transaction\TransactionCheckDto;
+use App\Dto\Transaction\TransactionDto;
+use App\Services\Export\CursService;
+use RuntimeException;
 
 class AcquiringService
 {
-
     public function __construct(protected CursService $cursService)
     {
     }
 
-    /**
-     * @param int $amount
-     * @param int $orderId
-     * @param string $description
-     * @param int $performanceId
-     * @return TransactionDto
-     */
-    public function createPaid(int $amount,int $orderId,string $description,int $performanceId,array $receipt,bool $isDev):TransactionDto
-    {
+    public function createPaid(
+        int $amount,
+        int $orderId,
+        string $description,
+        int $performanceId,
+        array $receipt,
+        bool $isDev,
+        string $paymentMethod = 'tbank'
+    ): TransactionDto {
+        $terminal = $this->getTerminal($paymentMethod);
         $url = $isDev ? config('services.dev_url') : config('services.success_url');
         $urlSuccess = $url . $performanceId . '?reservation=' . $orderId;
-        $urlFalse = $url . $performanceId . '?fail=1&' . 'reservation=' . $orderId;
-        $playLoad = [
-            'TerminalKey' => config('services.t_bank.key'),
-            'Amount' => $amount,
-            'OrderId' => $orderId,
-            'Description' => preg_replace("/\s+/", "",$description),
-            'Password' => config('services.t_bank.password'),
-            'PayType' => 'O',
-            'NotificationURL' => config('services.notification_url'),
-            'SuccessURL' => $urlSuccess,
-            'FailURL' => $urlFalse
-        ];
-        ksort($playLoad);
-        $string = implode('', $playLoad);
-        $utf8String = mb_convert_encoding($string, 'UTF-8', mb_detect_encoding($string, 'UTF-8, ISO-8859-1', true));
-        $hashed_string = hash('sha256', $utf8String);
+        $urlFalse = $url . $performanceId . '?fail=1&reservation=' . $orderId;
 
-        $playLoad = [
-            'TerminalKey' => config('services.t_bank.key'),
+        $payloadForToken = [
+            'TerminalKey' => $terminal['key'],
             'Amount' => $amount,
             'OrderId' => $orderId,
-            'Description' => preg_replace("/\s+/", "", $description),
-            'Token' => $hashed_string,
-//            'Password' => config('services.t_bank.password'),
+            'Description' => preg_replace('/\s+/', '', $description),
+            'Password' => $terminal['password'],
             'PayType' => 'O',
             'NotificationURL' => config('services.notification_url'),
             'SuccessURL' => $urlSuccess,
             'FailURL' => $urlFalse,
-//            'DATA' => [
-//                'Phone' => '89128060555'
-//            ],
-            'Receipt' => $receipt
         ];
-      //  file_put_contents(storage_path().'/A_CHECK.log', print_r($playLoad, true ), FILE_APPEND | LOCK_EX); // вывод информации
+        ksort($payloadForToken);
+        $string = implode('', $payloadForToken);
+        $utf8String = mb_convert_encoding($string, 'UTF-8', mb_detect_encoding($string, 'UTF-8, ISO-8859-1', true));
+        $token = hash('sha256', $utf8String);
 
-        // $result = $this->cursService->post('https://rest-api-test.tinkoff.ru/v2/Init', $playLoad);
-        $res = $resultJson = $this->cursService->post(config('services.t_bank.terminal_url').'Init', $playLoad);
-        file_put_contents(storage_path().'/A_CHECK_2.log', print_r($res, true ), FILE_APPEND | LOCK_EX); // вывод информации
+        $payload = [
+            'TerminalKey' => $terminal['key'],
+            'Amount' => $amount,
+            'OrderId' => $orderId,
+            'Description' => preg_replace('/\s+/', '', $description),
+            'Token' => $token,
+            'PayType' => 'O',
+            'NotificationURL' => config('services.notification_url'),
+            'SuccessURL' => $urlSuccess,
+            'FailURL' => $urlFalse,
+            'Receipt' => $receipt,
+        ];
+
+        $resultJson = $this->cursService->post($terminal['terminal_url'] . 'Init', $payload);
         $result = json_decode($resultJson, true);
-        file_put_contents(storage_path().'/A_CHECK.log', print_r([config('services.t_bank.terminal_url').'Init',$playLoad,$result], true ), FILE_APPEND | LOCK_EX); // вывод информации
-        return new TransactionDto(
-            $result['Status'],
-            $result['PaymentId'],
-            $result['OrderId'],
-            $result['Amount'],
-            $result['PaymentURL']
+        if (!is_array($result)) {
+            throw new RuntimeException('Т-Банк вернул некорректный ответ при регистрации платежа');
+        }
+
+        if (($result['Success'] ?? true) === false) {
+            $message = trim((string) ($result['Message'] ?? ''));
+            $details = trim((string) ($result['Details'] ?? ''));
+            $reason = trim(implode(' ', array_filter([$message, $details])));
+            throw new RuntimeException(
+                'Т-Банк не зарегистрировал платеж' . ($reason !== '' ? ': ' . $reason : '')
             );
+        }
+
+        $paymentId = (string) ($result['PaymentId'] ?? '');
+        if ($paymentId === '') {
+            throw new RuntimeException('Т-Банк не вернул PaymentId при регистрации платежа');
+        }
+
+        return new TransactionDto(
+            (string) ($result['Status'] ?? 'UNKNOWN'),
+            $paymentId,
+            (int) ($result['OrderId'] ?? $orderId),
+            (int) ($result['Amount'] ?? $amount),
+            (string) ($result['PaymentURL'] ?? ''),
+            $paymentMethod
+        );
     }
 
-
-    public function checkPaid(int $paymentId) {
-        $playLoad = [
-            'TerminalKey' => config('services.t_bank.key'),
+    public function checkPaid(int|string $paymentId, string $paymentMethod = 'tbank'): TransactionCheckDto
+    {
+        $terminal = $this->getTerminal($paymentMethod);
+        $payloadForToken = [
+            'TerminalKey' => $terminal['key'],
             'PaymentId' => $paymentId,
-            'Password' => config('services.t_bank.password'),
+            'Password' => $terminal['password'],
         ];
-        ksort($playLoad);
-        $string = implode('', $playLoad);
+        ksort($payloadForToken);
+        $string = implode('', $payloadForToken);
         $utf8String = mb_convert_encoding($string, 'UTF-8', mb_detect_encoding($string, 'UTF-8, ISO-8859-1', true));
-        $hashed_string = hash('sha256', $utf8String);
+        $token = hash('sha256', $utf8String);
 
-        $playLoad = [
-            'TerminalKey' => config('services.t_bank.key'),
+        $resultJson = $this->cursService->post($terminal['terminal_url'] . 'GetState', [
+            'TerminalKey' => $terminal['key'],
             'PaymentId' => $paymentId,
-            'Password' => config('services.t_bank.password'),
-            'Token' => $hashed_string,
-        ];
-        $resultJson = $this->cursService->post(config('services.t_bank.terminal_url').'GetState', $playLoad);
+            'Password' => $terminal['password'],
+            'Token' => $token,
+        ]);
         $result = json_decode($resultJson, true);
-       
 
         return new TransactionCheckDto(
             $result['Status'],
@@ -104,5 +115,22 @@ class AcquiringService
             $result['OrderId'],
             $result['Amount']
         );
+    }
+
+    private function getTerminal(string $paymentMethod): array
+    {
+        if ($paymentMethod === 'tbank') {
+            return config('services.t_bank');
+        }
+
+        if ($paymentMethod === 'tbank_pushkin') {
+            $terminal = config('services.t_bank_pushkin');
+            if (empty($terminal['key']) || empty($terminal['password']) || empty($terminal['terminal_url'])) {
+                throw new RuntimeException('Терминал Т-Банка для Пушкинской карты не настроен');
+            }
+            return $terminal;
+        }
+
+        throw new RuntimeException('Неизвестный способ оплаты: ' . $paymentMethod);
     }
 }

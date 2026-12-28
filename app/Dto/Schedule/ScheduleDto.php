@@ -17,8 +17,9 @@ class ScheduleDto
         public bool $isPublicSellable = false,
         public string $name = "",
         public int | null $id = null,
-        public bool $isSellable = false
-
+        public bool $isSellable = false,
+        public bool $is_pushkin = false,
+        public int | null $pro_culture_event_id = null
     ) {
 
     }

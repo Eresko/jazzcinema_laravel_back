@@ -12,11 +12,11 @@ class ReservationDto
     public string | null $number = null;
 
     public function __construct(
-        public int   $idPerformance,
-        public int   $zalId,
+        public int $idPerformance,
+        public int $zalId,
         public array $selectIds,
-        public ?string $email = null
+        public ?string $email = null,
+        public string $paymentMethod = 'tbank'
     ) {
-
     }
 }

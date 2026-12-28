@@ -27,6 +27,7 @@ class SaleRepository
                 'repayment_status' => $dto->repaymentStatus,
                 'payment_status' => $dto->paidStatus,
                 'qr' => $qr,
+                'type' => $dto->type,
             ],
         );
     }

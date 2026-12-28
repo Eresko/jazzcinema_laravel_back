@@ -6,6 +6,8 @@ use App\Dto\User\CardUserTicketSoftDto;
 use App\Models\FilmCopy;
 use Carbon\Carbon;
 use App\Jobs\NotificationSailJob;
+use App\Jobs\SendTicketToVtbRegistryJob;
+use InvalidArgumentException;
 use App\Dto\FilmCopy\ReservationDto;
 use App\Dto\FilmCopy\SalesResponseDto;
 use App\Dto\Hall\SeatDto;
@@ -254,6 +256,7 @@ class BookingServices
         $dto->externalId = $user->external_id;
         $dto->number = $card->number;
         $dto->name = $user->name;
+        $this->validatePaymentMethod($dto);
         /**
          * Делаем обычное бронирование
          */
@@ -289,7 +292,8 @@ class BookingServices
             "Продажа билета",
             $reservationDto->performanceId,
             $receipt,
-            $isDev
+            $isDev,
+            $dto->paymentMethod
         );
          $this->transactionRepository->create($acquiringResult);
         NotificationSailJob::dispatch($reservationDto->reservationId,'AUTHORIZED')->delay(now()->addMinutes(3));
@@ -318,6 +322,7 @@ class BookingServices
         $dto->externalId = $user->external_id;
         $dto->number = $card->number;
         $dto->name = $user->name;
+        $this->validatePaymentMethod($dto);
         /**
          * Делаем обычное бронирование
          */
@@ -353,7 +358,8 @@ class BookingServices
             "Продажа билета",
             $reservationDto->performanceId,
             $receipt,
-            $isDev
+            $isDev,
+            $dto->paymentMethod
         );
         $this->transactionRepository->create($acquiringResult);
         NotificationSailJob::dispatch($reservationDto->reservationId,'PUBLISHED')->delay(now()->addMinutes(3));
@@ -363,7 +369,7 @@ class BookingServices
 
     public function checkPay($reservationId) {
         $transaction = $this->transactionRepository->getByReservationId($reservationId);
-        $checkResult = $this->acquiringService->checkPaid($transaction->payment_id);
+        $checkResult = $this->acquiringService->checkPaid($transaction->payment_id, $transaction->payment_method ?? 'tbank');
         if ($checkResult->status == 'CONFIRMED') {
             $transactionResult = $transaction->update(['status' => 'CONFIRMED']);
             $resSale = $this->completingSale($reservationId);
@@ -391,7 +397,7 @@ class BookingServices
 
         $seatNumber = $this->getSeats($booking->structure_element_id,json_decode($booking->seats));
 
-        $checkResult = $this->acquiringService->checkPaid($transaction->payment_id);
+        $checkResult = $this->acquiringService->checkPaid($transaction->payment_id, $transaction->payment_method ?? 'tbank');
         if (($checkResult->status == 'CONFIRMED') && ($transaction->status != 'CONFIRMED')) {
             $transaction->update(['status' => 'CONFIRMED']);
             $resSale = $this->completingSale($reservationId);
@@ -460,17 +466,23 @@ class BookingServices
         $bookingReservation = $this->bookingReservationService->sellReservation($reservationId, count($seats) * $booking->price);
 
         if ($bookingReservation->SellReservationResult->reservationid) {
-            $dto = $this->toCreateSalesDto($booking, $bookingReservation->SellReservationResult);
+            $transaction = $this->transactionRepository->getByReservationId($reservationId);
+            $paymentMethod = $transaction->payment_method ?? 'tbank';
+            $dto = $this->toCreateSalesDto($booking, $bookingReservation->SellReservationResult, $paymentMethod);
             $name = $booking->user_id.'-'.rand(1,999).'check-'.rand(1,999);
             $query = [
-                'code' => config('services.url_qr').'/'.$reservationId  ,
+                'code' => config('services.url_qr').'/'.$reservationId,
                 'name' => $name
             ];
 //            $resultSvg = Http::post(config('services.url_generate_qr'), $query);
 //            $file = $resultSvg->getBody()->getContents();
 //            $path =  storage_path() .'/app/public/img/qr/'.$name.'.svg';
 //            file_put_contents($path,$file);
-            $this->saleRepository->create($dto,$name.'.svg');
+            $sale = $this->saleRepository->create($dto,$name.'.svg');
+            if ($paymentMethod === 'tbank_pushkin') {
+                $schedule = $this->scheduleRepository->getByExternalId($booking->external_performance_id);
+                SendTicketToVtbRegistryJob::dispatch($sale, $schedule, $this->extractSellSeats($bookingReservation));
+            }
             $this->bookingRepository->deleteById($booking->id);
         }
 
@@ -481,9 +493,17 @@ class BookingServices
 
     public function repay($reservationId) {
         $sales = $this->saleRepository->getSaleByReservationId($reservationId);
+        if (!$sales) {
+            return false;
+        }
         $sales->update(['repayment_status'=> 'ACCEPT']);
+        if ($sales->type === 'tbank_pushkin') {
+            $schedule = $this->scheduleRepository->getByExternalId($sales->external_performance_id);
+            SendTicketToVtbRegistryJob::dispatch($sales, $schedule, [], true);
+        }
+        return true;
     }
-    protected function toCreateSalesDto($booking,$reservation) {
+    protected function toCreateSalesDto($booking,$reservation, string $paymentMethod = 'tbank') {
         return new SalesDto(
             $reservation->reservationid,
             $reservation->reservationnumber,
@@ -493,8 +513,35 @@ class BookingServices
             $booking->external_performance_id,
             $booking->structure_element_id,
             RepaymentStatus::PENDING(),
-            PaidStatus::PAID()
+            PaidStatus::PAID(),
+            $paymentMethod
         );
+    }
+
+    private function validatePaymentMethod(ReservationDto $dto): void
+    {
+        if ($dto->paymentMethod !== 'tbank_pushkin') {
+            return;
+        }
+
+        if (count($dto->selectIds) !== 1) {
+            throw new InvalidArgumentException('По Пушкинской карте можно купить только 1 билет за одну операцию');
+        }
+
+        $schedule = $this->scheduleRepository->getByExternalId($dto->idPerformance);
+        $filmCopy = $schedule
+            ? $this->filmCopyRepository->getByFilmCopyExternalId((int) $schedule->external_film_copy_id)
+            : null;
+
+        if (!$schedule || !$filmCopy || !$filmCopy->is_pushkin || empty($schedule->pro_culture_event_id)) {
+            throw new InvalidArgumentException('Сеанс не доступен для оплаты Пушкинской картой: фильм не отмечен как ПК или отсутствует pro_culture_event_id');
+        }
+    }
+
+    private function extractSellSeats($bookingReservation): array
+    {
+        $sellSeats = $bookingReservation->SellReservationResult->sellseats->sellseat ?? [];
+        return is_array($sellSeats) ? $sellSeats : [$sellSeats];
     }
 
     private function getSeats(int $structureElementId,array $seats) {

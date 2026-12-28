@@ -103,7 +103,9 @@ class ScheduleServices
             isPublicSellable: $schedule->is_public_sellable == 1,
             name: str_replace(['Чапаев с нами','/'],'',$film->name),
             id:$schedule->id,
-            isSellable:$film->is_sellable
+            isSellable:$film->is_sellable,
+            is_pushkin: (bool) $film->is_pushkin,
+            pro_culture_event_id: $schedule->pro_culture_event_id
 
         );
     }
@@ -132,7 +134,9 @@ class ScheduleServices
                 timestamp: strtotime($scheduleItem->start_date . ' ' . $scheduleItem->start_time),
                 isPublicSellable: $scheduleItem->is_public_sellable == 1,
                 name: str_replace(['Чапаев с нами','/'],'',$film->name),
-                id: $scheduleItem->id
+                id: $scheduleItem->id,
+                is_pushkin: (bool) $film->is_pushkin,
+                pro_culture_event_id: $scheduleItem->pro_culture_event_id
             );
         })->whereNotNull();
 
@@ -188,7 +192,7 @@ class ScheduleServices
     {
         return $filmCopySchedules->map(function ($filmCopySchedule) use ($films) {
             $film = $films->where('external_film_copy_id', $filmCopySchedule->first()->external_film_copy_id)->first();
-            $schedule = $this->getTimeSchedule($filmCopySchedule);
+            $schedule = $this->getTimeSchedule($filmCopySchedule, (bool) $film->is_pushkin);
             if ((empty($schedule)) || empty($film)) {
                 return null;
             }
@@ -198,7 +202,9 @@ class ScheduleServices
                 $film->id,
                 $film->genre ?? "",
                 $schedule,
-                $film->start_date
+                $film->start_date,
+                (bool) $film->is_pushkin,
+                $filmCopySchedule->first()->pro_culture_id
             );
         })->whereNotNull();
     }
@@ -207,7 +213,7 @@ class ScheduleServices
      * @param Collection $filmCopySchedule
      * @return array
      */
-    protected function getTimeSchedule(Collection $filmCopySchedule): array
+    protected function getTimeSchedule(Collection $filmCopySchedule, bool $isPushkin = false): array
     {
         $times = [];
         foreach ($filmCopySchedule as $itemSchedule) {
@@ -222,7 +228,9 @@ class ScheduleServices
                 dateTime: Carbon::parse($itemSchedule->start_date . ' ' . $itemSchedule->start_time)->format('d.m.Y H:i'),
                 zal: $itemSchedule->hall,
                 timestamp: strtotime($itemSchedule->start_date . ' ' . $itemSchedule->start_time),
-                isPublicSellable: $itemSchedule->is_public_sellable == 1
+                isPublicSellable: $itemSchedule->is_public_sellable == 1,
+                is_pushkin: $isPushkin,
+                pro_culture_event_id: $itemSchedule->pro_culture_event_id
             );
         }
         return $times;

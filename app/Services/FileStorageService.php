@@ -37,7 +37,7 @@ class FileStorageService
     public function put(string $path, $contents, ?string $disk = null): string
     {
         $path = $this->normalizePath($path);
-        if (!$this->disk($disk)->put($path, $contents)) {
+        if (!$this->disk($disk)->put($path, $contents, ['visibility' => 'public'])) {
             throw new InvalidArgumentException('Unable to store file: '.$path);
         }
         return $path;

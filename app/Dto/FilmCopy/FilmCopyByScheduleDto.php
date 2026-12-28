@@ -13,6 +13,8 @@ class FilmCopyByScheduleDto
         public string $genre,
         public $schedule_time,
         public ?string $start_date = null,
+        public bool $is_pushkin = false,
+        public int | null $pro_culture_id = null
     ) {
 
     }

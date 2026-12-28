@@ -46,6 +46,22 @@ return [
         "password" =>env('TERMINAL_PASSWORD'),
         "terminal_url" =>env('TERMINAL_URL')
         ],
+    't_bank_pushkin' => [
+        "key" => env('PUSHKIN_TERMINAL_KEY'),
+        "password" => env('PUSHKIN_TERMINAL_PASSWORD'),
+        "terminal_url" => env('PUSHKIN_TERMINAL_URL')
+    ],
+    'pro_culture' => [
+        'url' => env('PRO_CULTURE_URL'),
+        'token' => env('PRO_CULTURE_TOKEN'),
+        'org_id' => env('PRO_CULTURE_ORG_ID'),
+        'place_id' => env('PRO_CULTURE_PLACE_ID'),
+        'site_url' => env('PRO_CULTURE_SITE_URL'),
+    ],
+    'vtb_registry' => [
+        'url' => env('VTB_REGISTRY_URL'),
+        'token' => env('VTB_REGISTRY_TOKEN'),
+    ],
     'key_crypt' => env('KEY_CRYPT'),
     'url_qr' => env('URL_QR'),
     'url_generate_qr' => env('URL_GENERATE_QR'),

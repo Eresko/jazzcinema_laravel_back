@@ -41,7 +41,7 @@ class MigrateFilesToS3 extends Command
                         throw new \RuntimeException('Не удалось открыть поток чтения');
                     }
                     try {
-                        $target->writeStream($path, $stream);
+                        $target->writeStream($path, $stream, ['visibility' => 'public']);
                     } finally {
                         fclose($stream);
                     }

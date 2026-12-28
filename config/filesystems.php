@@ -53,6 +53,7 @@ return [
             'region' => env('S3_REGION', 'kz-aktau'),
             'bucket' => env('S3_BUCKET'),
             'url' => env('S3_PUBLIC_URL'),
+            'visibility' => 'public',
             'endpoint' => env('S3_ENDPOINT'),
             'use_path_style_endpoint' => env('S3_USE_PATH_STYLE_ENDPOINT', true),
         ],

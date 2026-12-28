@@ -11,19 +11,22 @@ class ScheduleRepository
 {
     public function create(ScheduleExportDto $dto): Schedule
     {
-        return Schedule::updateOrCreate(
-            [
-                'external_performance_id'   => $dto->performanceId,
-            ],
-            [
-                'structure_element_id'     => $dto->structureElementId,
-                'start_time' => $dto->startTime,
-                'price'    => $dto->price,
-                'start_date'   => $dto->startDate,
-                'external_film_copy_id'       => $dto->externalFilmCopyId,
-                'hall'   => $dto->hall,
-            ],
-        );
+        // TicketSoft owns only schedule data listed below. Keep manually
+        // managed fields (is_public_sellable, pro_culture_event_id) untouched.
+        $schedule = Schedule::query()->firstOrNew([
+            'external_performance_id' => $dto->performanceId,
+        ]);
+        $schedule->fill([
+            'structure_element_id' => $dto->structureElementId,
+            'start_time' => $dto->startTime,
+            'price' => $dto->price,
+            'start_date' => $dto->startDate,
+            'external_film_copy_id' => $dto->externalFilmCopyId,
+            'hall' => $dto->hall,
+        ]);
+        $schedule->save();
+
+        return $schedule;
     }
 
     /**

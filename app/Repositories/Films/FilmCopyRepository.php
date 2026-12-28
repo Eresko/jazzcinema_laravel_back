@@ -25,23 +25,24 @@ class FilmCopyRepository
             $item['age']['display'] = '6+';
         }
         file_put_contents(storage_path().'/A_FILM.log', print_r([$item], true ), FILE_APPEND | LOCK_EX); // вывод информации
-        FilmCopy::updateOrCreate(
-            [
-                'external_film_copy_id'  => $item['filmcopyId'],
-                'ticket_soft_id' => $item['id'],
-            ],
-            [
-                'name' => $item['name'],
-                'duration' => $item['duration'],
-                'url' => $item['url'],
-                'start_date' => Carbon::parse($item['releasedate'])->format('Y-m-d'),
-                'end_date' => Carbon::parse($item['disabled'])->format('Y-m-d'),
-                'film_stills' => "",
-                'disabled' => Carbon::parse($item['disabled'])->format('Y-m-d'),
-                'age' => empty($item['age']['display']) ? [] : $item['age']['display'],
-                'full_age' => json_encode($item['age']),
-            ]
-        );
+        // TicketSoft owns only the fields listed below. Manual Pushkin fields
+        // (is_pushkin, pro_culture_id) are intentionally not part of this update.
+        $filmCopy = FilmCopy::query()->firstOrNew([
+            'external_film_copy_id' => $item['filmcopyId'],
+            'ticket_soft_id' => $item['id'],
+        ]);
+        $filmCopy->fill([
+            'name' => $item['name'],
+            'duration' => $item['duration'],
+            'url' => $item['url'],
+            'start_date' => Carbon::parse($item['releasedate'])->format('Y-m-d'),
+            'end_date' => Carbon::parse($item['disabled'])->format('Y-m-d'),
+            'film_stills' => "",
+            'disabled' => Carbon::parse($item['disabled'])->format('Y-m-d'),
+            'age' => empty($item['age']['display']) ? [] : $item['age']['display'],
+            'full_age' => json_encode($item['age']),
+        ]);
+        $filmCopy->save();
     }
 
 

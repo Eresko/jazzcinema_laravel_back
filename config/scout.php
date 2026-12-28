@@ -128,10 +128,6 @@ return [
     | See: https://docs.meilisearch.com/guides/advanced_guides/configuration.html
     |
     */
-    'queue' => [
-        'connection' => 'redis',
-        'queue' => 'scout'
-    ],
     'meilisearch' => [
         'host' => env('MEILISEARCH_HOST', 'http://localhost:7700'),
         'key' => env('MEILISEARCH_KEY', null),

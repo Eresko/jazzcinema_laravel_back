@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace App\Http\Requests\FilmCopy;
@@ -13,18 +14,18 @@ class PaymentNotSelectRequest extends BaseRequest
         return [
             'idPerformance' => 'required|string',
             'zalId' => 'required|integer',
-            'selectIds' => 'required',
+            'selectIds' => 'required|array',
+            'paymentMethod' => 'sometimes|in:tbank,tbank_pushkin',
         ];
     }
 
-
-    public function toDto() {
+    public function toDto(): ReservationDto
+    {
         return new ReservationDto(
-            (int)$this->input('idPerformance'),
-            $this->input('zalId'),
-            $this->input('selectIds'),
+            idPerformance: (int) $this->input('idPerformance'),
+            zalId: (int) $this->input('zalId'),
+            selectIds: $this->input('selectIds'),
+            paymentMethod: (string) $this->input('paymentMethod', 'tbank'),
         );
     }
-
-
 }

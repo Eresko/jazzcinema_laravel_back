@@ -8,8 +8,8 @@ class TransactionCheckDto
 {
     public function __construct(
         public string   $status,
-        public int   $paymentId,
-        public int $reservationId,
+        public int|string $paymentId,
+        public int|string $reservationId,
         public int $amount,
         public array $sellSeats = [],
     ) {

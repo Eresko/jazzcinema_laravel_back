@@ -14,7 +14,9 @@ class TransactionRepository
 
 
     public function create(TransactionDto $dto):Transaction {
-        return Transaction::create($dto->toArray());
+        $data = $dto->toArray();
+        $data['payment_method'] = $data['payment_method'] ?? 'tbank';
+        return Transaction::create($data);
     }
 
 

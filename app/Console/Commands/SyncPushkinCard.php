@@ -12,17 +12,14 @@ use Exception;
 
 class SyncPushkinCard extends Command
 {
-    // Название команды для запуска в консоли
-    protected $signature = 'pushkin:sync';
+    protected $signature = 'pushkin:sync {--dry-run : Формировать пакеты без отправки в PRO.Культура.РФ и без записи ID}';
     protected $description = 'Синхронизация фильмов и сеансов с платформой PRO.Культура.РФ';
 
     public function handle(ProCultureClient $client): int
     {
-        $this->info('Старт синхронизации с Пушкинской картой...');
+        $dryRun = (bool) $this->option('dry-run');
+        $this->info('Старт синхронизации с Пушкинской картой...' . ($dryRun ? ' [DRY-RUN]' : ''));
 
-        // -----------------------------------------------------------------
-        // ШАГ 1: Регистрируем фильмы (events)
-        // -----------------------------------------------------------------
         $filmsToSync = FilmCopy::where('is_pushkin', true)
             ->whereNull('pro_culture_id')
             ->get();
@@ -31,26 +28,28 @@ class SyncPushkinCard extends Command
             try {
                 $this->info("Выгрузка фильма: {$film->name}");
 
-                // Формируем пакет по документации Swagger
                 $items = [
                     [
                         'entity' => [
                             'type' => 'events',
                             'name' => $film->name,
                             'description' => $film->description ?? 'Показ фильма ' . $film->name,
-                            'category' => '65b91b8f103b41bf398b456d', // Категория "Кино"
-                            'organization' => config('services.pro_culture.org_id'), // ID вашей организации
-                            'places' => [config('services.pro_culture.place_id')], // ID "Джаз Кино"
+                            'category' => '65b91b8f103b41bf398b456d',
+                            'organization' => config('services.pro_culture.org_id'),
+                            'places' => [config('services.pro_culture.place_id')],
                             'tags' => ['пушкинская карта']
                         ]
                     ]
                 ];
 
+                if ($dryRun) {
+                    $this->line('DRY-RUN package (film): ' . json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                    continue;
+                }
+
                 $result = $client->import($items);
 
-                // Из ответа API достаем присвоенный ID (структура зависит от ответа Swagger)
                 if (isset($result['status']) && $result['status'] === 'ok') {
-                    // Предположим, сервер вернул id в массиве созданных сущностей
                     $proCultureId = $result['items'][0]['id'] ?? null;
 
                     if ($proCultureId) {
@@ -63,10 +62,6 @@ class SyncPushkinCard extends Command
             }
         }
 
-        // -----------------------------------------------------------------
-        // ШАГ 2: Регистрируем сеансы (seances) для уже одобренных фильмов
-        // -----------------------------------------------------------------
-        // Ищем будущие сеансы, у которых фильм отмечен как "пушкинский", но сам сеанс еще не выгружен
         $schedulesToSync = Schedule::whereNull('pro_culture_event_id')
             ->whereHas('filmCopy', function ($query) {
                 $query->where('is_pushkin', true)->whereNotNull('pro_culture_id');
@@ -77,21 +72,25 @@ class SyncPushkinCard extends Command
 
         foreach ($schedulesToSync as $seance) {
             try {
-                $this->info("Выгрузка сеанса ID {$seance->id} на дату {$seance->start_date->format('Y-m-d')}");
+                $this->info("Выгрузка сеанса ID {$seance->external_performance_id} на дату {$seance->start_date->format('Y-m-d')}");
 
                 $items = [
                     [
                         'entity' => [
                             'type' => 'seances',
-                            'event' => $seance->filmCopy->pro_culture_id, // К какому фильму привязан сеанс
-                            'place' => config('services.pro_culture.place_id'), // Ваше Джаз Кино
-                            'start' => $seance->start_time->toIso8601String(), // Время старта по ISO
+                            'event' => $seance->filmCopy->pro_culture_id,
+                            'place' => config('services.pro_culture.place_id'),
+                            'start' => $seance->start_time->toIso8601String(),
                             'price' => $seance->price,
-                            // Ссылка на покупку конкретно этого сеанса у вас на сайте
-                            'saleUrl' => "https://jazz-cinema-site.ru" . $seance->id
+                            'saleUrl' => rtrim((string) config('services.pro_culture.site_url'), '/') . '/' . $seance->external_performance_id
                         ]
                     ]
                 ];
+
+                if ($dryRun) {
+                    $this->line('DRY-RUN package (seance): ' . json_encode($items, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+                    continue;
+                }
 
                 $result = $client->import($items);
 
@@ -103,7 +102,7 @@ class SyncPushkinCard extends Command
                     }
                 }
             } catch (Exception $e) {
-                $this->error("Ошибка при выгрузке сеанса {$seance->id}: " . $e->getMessage());
+                $this->error("Ошибка при выгрузке сеанса {$seance->external_performance_id}: " . $e->getMessage());
             }
         }
 
